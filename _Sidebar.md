@@ -14,6 +14,8 @@
   - [[Troubleshooting]]
 - **Tutorials**
   - [[Routing]]
+  - [[Controllers and Middleware]]
   - [[Views and Templates]]
+  - [[Database ORM]]
 
 
