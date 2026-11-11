@@ -19,5 +19,17 @@
   - [[Database ORM]]
   - [[Eloquent Database ORM]]
   - [[Errors and Exceptions]]
+  - [[Forms and Validation]]
+  - [[Http]]
+  - [[Events and Logging]]
+  - [[Services and DI]]
+  - [[Security]]
+  - [[Authentication]]
+  - [[Caching]]
+  - [[File System]]
+  - [[Date and Time]]
+  - [[Debugging]]
+  - [[Queue and Jobs]]
+  - [[Task Scheduling]]
 
 
