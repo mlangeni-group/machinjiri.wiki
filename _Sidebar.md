@@ -12,3 +12,6 @@
   - [[CLI and Operations]]
 - **Reference**
   - [[Troubleshooting]]
+- **Tutorials**
+  - [[Routing]]
+
