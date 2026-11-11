@@ -14,4 +14,6 @@
   - [[Troubleshooting]]
 - **Tutorials**
   - [[Routing]]
+  - [[Views and Templates]]
+
 
