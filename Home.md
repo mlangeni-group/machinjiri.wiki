@@ -1,4 +1,4 @@
-# Machinjiri Framework Wiki
+# Machinjiri Framework
 
 ![Machinjiri](https://img.shields.io/badge/Machinjiri-PHP%20Framework-6C2EB9?logo=php&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4?logo=php&logoColor=white)
