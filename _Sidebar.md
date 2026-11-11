@@ -17,5 +17,6 @@
   - [[Controllers and Middleware]]
   - [[Views and Templates]]
   - [[Database ORM]]
+  - [[Eloquent Database ORM]]
 
 
