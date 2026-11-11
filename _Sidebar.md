@@ -1,4 +1,4 @@
-**Machinjiri Wiki**
+**Machinjiri Docs**
 
 - [[Home]]
 - **Learn**
@@ -18,5 +18,6 @@
   - [[Views and Templates]]
   - [[Database ORM]]
   - [[Eloquent Database ORM]]
+  - [[Errors and Exceptions]]
 
 
