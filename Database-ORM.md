@@ -68,7 +68,6 @@ The **Mlangeni Machinjiri Database System** is a standalone PHP database toolkit
 
 ### Requirements
 
-- PHP 8.1 or newer
 - PDO extension with the appropriate driver (`pdo_mysql`, `pdo_pgsql`, `pdo_sqlite`)
 - For MongoDB: `mongodb/mongodb` via Composer
 - For factories: `fakerphp/faker` via Composer
