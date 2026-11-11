@@ -159,7 +159,7 @@ All helpers below are `protected` — available inside any controller extending 
 // Render a view (returns HTML string)
 return $this->view('users.index', ['users' => $users]);
 
-// Dot notation resolves to app/Views/users/index.php
+// Dot notation resolves to resources/views/users/index.php
 // Namespaced views also work: 'admin::dashboard'
 ```
 
