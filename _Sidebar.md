@@ -10,8 +10,6 @@
   - [[Security and Authentication]]
   - [[Advanced Features]]
   - [[CLI and Operations]]
-- **Reference**
-  - [[Troubleshooting]]
 - **Tutorials**
   - [[Routing]]
   - [[Controllers and Middleware]]
@@ -38,3 +36,5 @@
   - [[UUID Generations]]
   - [[Terminal]]
   - [[Helper Function]]
+- **Reference**
+  - [[Troubleshooting]]
