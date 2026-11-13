@@ -9,17 +9,6 @@ If you are familiar with Laravel's `artisan`, you will feel right at home. The T
 
 ---
 
-## Requirements
-
-| Dependency | Version |
-|------------|---------|
-| PHP | `>= 8.1` (uses enums, first-class callable syntax, match, named args) |
-| Symfony Console | `^6.x` or `^7.x` |
-| Extensions | `pcntl` (optional, for queue signals), `pdo` (database), `mongodb` (optional) |
-| Composer | Any recent version |
-
----
-
 ## Installation
 
 The Terminal ships with the Machinjiri core.
