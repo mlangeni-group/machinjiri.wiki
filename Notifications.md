@@ -1,47 +1,4 @@
-## Table of Contents
-
-- [Introduction](#introduction)
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Core Concepts](#core-concepts)
-  - [Notifications](#notifications)
-  - [Notifiables](#notifiables)
-  - [Channels](#channels)
-  - [Notification Manager](#notification-manager)
-- [Beginner Guide](#beginner-guide)
-  - [Creating Your First Notification](#creating-your-first-notification)
-  - [Making a Model Notifiable](#making-a-model-notifiable)
-  - [Sending Notifications](#sending-notifications)
-- [Intermediate Guide](#intermediate-guide)
-  - [Conditional Sending](#conditional-sending)
-  - [Queueing Notifications](#queueing-notifications)
-  - [Custom Channels](#custom-channels)
-  - [Channel Payload Builders](#channel-payload-builders)
-  - [Working with Results](#working-with-results)
-- [Advanced Guide](#advanced-guide)
-  - [Extending the Channel Manager](#extending-the-channel-manager)
-  - [Custom Notification Stores](#custom-notification-stores)
-  - [Event Hooks](#event-hooks)
-  - [Error Handling & Exceptions](#error-handling--exceptions)
-  - [Testing Notifications](#testing-notifications)
-  - [Performance Considerations](#performance-considerations)
-- [Built-in Channels Reference](#built-in-channels-reference)
-  - [Mail Channel](#mail-channel)
-  - [SMS Channel](#sms-channel)
-  - [Database Channel](#database-channel)
-  - [Webhook Channel](#webhook-channel)
-- [API Reference](#api-reference)
-- [Troubleshooting](#troubleshooting)
-- [Best Practices](#best-practices)
-- [FAQ](#faq)
-
----
-
-## Introduction
-
-The Notification component is a **channel-based notification system** that allows you to send notifications to your users through multiple channels (email, SMS, database, webhooks, or custom channels) using a unified, expressive API.
+> The Notification component is a **channel-based notification system** that allows you to send notifications to your users through multiple channels (email, SMS, database, webhooks, or custom channels) using a unified, expressive API.
 
 It follows the same philosophy as Laravel's notification system but is built specifically for the Machinjiri Core framework with a focus on:
 
