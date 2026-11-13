@@ -1,35 +1,3 @@
----
-
-## Table of Contents
-
-1. [Overview](#1-overview)
-2. [Installation & Requirements](#2-installation--requirements)
-3. [Beginner Track](#3-beginner-track)
-   - [3.1 Encrypting a string](#31-encrypting-a-string)
-   - [3.2 Hashing & verifying passwords](#32-hashing--verifying-passwords)
-   - [3.3 Creating & verifying JWTs](#33-creating--verifying-jwts)
-   - [3.4 CSRF protection in forms](#34-csrf-protection-in-forms)
-4. [Intermediate Track](#4-intermediate-track)
-   - [4.1 Configuration](#41-configuration)
-   - [4.2 Password policies & strength](#42-password-policies--strength)
-   - [4.3 Token refresh & claim inspection](#43-token-refresh--claim-inspection)
-   - [4.4 Double-submit cookie pattern](#44-double-submit-cookie-pattern)
-   - [4.5 Password hash upgrades](#45-password-hash-upgrades)
-5. [Advanced Track](#5-advanced-track)
-   - [5.1 AEAD encryption internals](#51-aead-encryption-internals)
-   - [5.2 Key rotation](#52-key-rotation)
-   - [5.3 Custom ciphers & framing](#53-custom-ciphers--framing)
-   - [5.4 Hasher internals & calibration](#54-hasher-internals--calibration)
-   - [5.5 SQL injection heuristics](#55-sql-injection-heuristics)
-6. [Security Model & Threat Considerations](#6-security-model--threat-considerations)
-7. [Configuration Reference](#7-configuration-reference)
-8. [API Quick Reference](#8-api-quick-reference)
-9. [Error Codes](#9-error-codes)
-10. [Operational Checklist](#10-operational-checklist)
-11. [FAQ](#11-faq)
-
----
-
 ## 1. Overview
 
 This module is composed of six cooperative classes:
