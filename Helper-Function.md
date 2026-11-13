@@ -1,6 +1,4 @@
-## Introduction
-
-The Machinjiri Framework provides a comprehensive set of global helper functions that simplify common development tasks. These helpers are designed to reduce boilerplate code and make your application more readable and maintainable.
+> The Machinjiri Framework provides a comprehensive set of global helper functions that simplify common development tasks. These helpers are designed to reduce boilerplate code and make your application more readable and maintainable.
 
 ### What are Helper Functions?
 
