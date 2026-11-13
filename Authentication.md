@@ -1,26 +1,3 @@
-## Table of Contents
-
-1. [Features](#features)
-2. [Requirements](#requirements)
-3. [Installation](#installation)
-4. [Quick Start](#quick-start)
-5. [Configuration](#configuration)
-6. [Core Concepts](#core-concepts)
-7. [Authentication Guards](#authentication-guards)
-8. [User Providers](#user-providers)
-9. [Session Authentication](#session-authentication)
-10. [Token Authentication](#token-authentication)
-11. [JWT Authentication](#jwt-authentication)
-12. [OAuth / Third-Party Authentication](#oauth--third-party-authentication)
-13. [LDAP Authentication](#ldap-authentication)
-14. [Middleware](#middleware)
-15. [Events](#events)
-16. [Advanced Usage](#advanced-usage)
-17. [Security Best Practices](#security-best-practices)
-18. [API Reference](#api-reference)
-
----
-
 ## Features
 
 - **Multiple Authentication Guards**: Session, Token, JWT, and OAuth
