@@ -1,23 +1,4 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Features](#features)
-3. [Installation](#installation)
-4. [Quick Start](#quick-start)
-5. [Core Concepts](#core-concepts)
-6. [Architecture](#architecture)
-7. [Basic Usage](#basic-usage)
-8. [Advanced Usage](#advanced-usage)
-9. [Configuration Reference](#configuration-reference)
-10. [API Reference](#api-reference)
-11. [Best Practices](#best-practices)
-12. [Troubleshooting](#troubleshooting)
-
----
-
-## Introduction
-
-The **Webhook Component** provides a complete, enterprise-grade solution for receiving, verifying, and processing webhooks from external providers like Stripe, GitHub, PayPal, Shopify, and more. It handles the complex parts of webhook integration so you can focus on business logic.
+> The **Webhook Component** provides a complete, enterprise-grade solution for receiving, verifying, and processing webhooks from external providers like Stripe, GitHub, PayPal, Shopify, and more. It handles the complex parts of webhook integration so you can focus on business logic.
 
 ### What is a Webhook?
 
