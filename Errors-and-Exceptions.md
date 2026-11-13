@@ -1,27 +1,4 @@
----
-
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Features](#features)
-3. [Requirements](#requirements)
-4. [Installation](#installation)
-5. [Quick Start](#quick-start)
-6. [Architecture Overview](#architecture-overview)
-7. [Beginner Guide](#beginner-guide)
-8. [Intermediate Guide](#intermediate-guide)
-9. [Advanced Guide](#advanced-guide)
-10. [API Reference](#api-reference)
-11. [Configuration](#configuration)
-12. [Best Practices](#best-practices)
-13. [Troubleshooting](#troubleshooting)
-14. [FAQ](#faq)
-
----
-
-## Introduction
-
-The **Error Reporting Component** is a robust, production-ready error handling system built for the Machinjiri PHP Framework. It provides:
+> The **Error Reporting Component** is a robust, production-ready error handling system built for the Machinjiri PHP Framework. It provides:
 
 - **Automatic error and exception catching** — PHP errors, exceptions, and shutdown errors are all handled
 - **Beautiful error pages** — Development-friendly error pages with code snippets, stack traces, and environment info
