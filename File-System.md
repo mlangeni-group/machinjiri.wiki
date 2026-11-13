@@ -1,31 +1,4 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Why This Component?](#why-this-component)
-3. [Requirements](#requirements)
-4. [Installation](#installation)
-5. [Architecture Overview](#architecture-overview)
-6. [Quick Start (Beginner)](#quick-start-beginner)
-7. [Configuration](#configuration)
-8. [Core Concepts](#core-concepts)
-9. [The FileSystem API](#the-filesystem-api)
-10. [Adapters](#adapters)
-11. [Intermediate Usage](#intermediate-usage)
-12. [Advanced Usage](#advanced-usage)
-13. [Cloud Storage (Google Drive & OneDrive)](#cloud-storage-google-drive--onedrive)
-14. [Authentication & Token Providers](#authentication--token-providers)
-15. [Rate Limiting & Logging](#rate-limiting--logging)
-16. [Extending the Component](#extending-the-component)
-17. [Error Handling](#error-handling)
-18. [Best Practices](#best-practices)
-19. [Troubleshooting](#troubleshooting)
-20. [API Reference](#api-reference)
-
----
-
-## Introduction
-
-The Machinjiri FileSystem component provides a **single, consistent API** for reading, writing, moving, copying, and managing files across multiple storage backends. It follows the **adapter pattern**: a `FileSystem` facade wraps a swappable `FileSystemContract` implementation (the *adapter*), so your application code never needs to know whether it's writing to a local disk, an FTP server, Google Drive, or OneDrive.
+> The Machinjiri FileSystem component provides a **single, consistent API** for reading, writing, moving, copying, and managing files across multiple storage backends. It follows the **adapter pattern**: a `FileSystem` facade wraps a swappable `FileSystemContract` implementation (the *adapter*), so your application code never needs to know whether it's writing to a local disk, an FTP server, Google Drive, or OneDrive.
 
 ```php
 // Identical code regardless of the underlying storage
