@@ -1,47 +1,4 @@
 > A dual-purpose event dispatch and structured logging system for the Machinjiri Core framework — with a clean separation between **user-facing events** (dispatched only) and **system events** (dispatched *and* logged to module-scoped files).
-
----
-
-## Table of Contents
-
-1. [Overview](#overview)
-2. [The Big Picture](#the-big-picture)
-3. [Installation & Requirements](#installation--requirements)
-4. [File Map](#file-map)
-5. [Beginner's Guide](#beginners-guide)
-   - [Your First Listener](#your-first-listener)
-   - [Triggering an Event](#triggering-an-event)
-   - [Emitting User vs. System Events](#emitting-user-vs-system-events)
-   - [Reading Logs](#reading-logs)
-6. [Intermediate Guide](#intermediate-guide)
-   - [Priorities](#priorities)
-   - [Once-Listeners](#once-listeners)
-   - [Wildcard Listeners](#wildcard-listeners)
-   - [Halting & Returning Values (`until`)](#halting--returning-values-until)
-   - [Subscribers](#subscribers)
-   - [Queueable Listeners](#queueable-listeners)
-   - [Immutable `DispatchedEvent`](#immutable-dispatchedevent)
-7. [Advanced Guide](#advanced-guide)
-   - [Recursion Guards](#recursion-guards)
-   - [Snapshot Dispatch Semantics](#snapshot-dispatch-semantics)
-   - [The `Event` Facade in Depth](#the-event-facade-in-depth)
-   - [System Event Logging Pipeline](#system-event-logging-pipeline)
-   - [Logger Customization](#logger-customization)
-   - [Module ID Ranges](#module-id-ranges)
-8. [API Reference](#api-reference)
-   - [`Event`](#event-api)
-   - [`EventListener`](#eventlistener-api)
-   - [`Factory`](#factory-api)
-   - [`Logger`](#logger-api)
-   - [`LoggerFactory`](#loggerfactory-api)
-   - [`DispatchedEvent`](#dispatchedevent-api)
-9. [Event Catalog](#event-catalog)
-10. [Log File Layout](#log-file-layout)
-11. [Best Practices](#best-practices)
-12. [Troubleshooting](#troubleshooting)
-
----
-
 ## Overview
 
 This subsystem answers two questions every application eventually asks:
