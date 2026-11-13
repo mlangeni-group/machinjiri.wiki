@@ -1,28 +1,4 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Features](#features)
-3. [Installation](#installation)
-4. [Quick Start](#quick-start)
-5. [Core Concepts](#core-concepts)
-6. [Queue Drivers](#queue-drivers)
-7. [Creating Jobs](#creating-jobs)
-8. [Dispatching Jobs](#dispatching-jobs)
-9. [Running Workers](#running-workers)
-10. [Worker Management](#worker-management)
-11. [Monitoring & Supervision](#monitoring--supervision)
-12. [Failed Jobs](#failed-jobs)
-13. [Configuration](#configuration)
-14. [Advanced Topics](#advanced-topics)
-15. [Command Reference](#command-reference)
-16. [Troubleshooting](#troubleshooting)
-17. [API Reference](#api-reference)
-
----
-
-## Introduction
-
-The Machinjiri Queue-Job System is a robust, feature-rich background job processing framework that allows you to defer time-consuming tasks to be processed asynchronously. Whether you're sending emails, processing images, generating reports, or handling any other resource-intensive operation, this system provides the tools you need.
+> The Machinjiri Queue-Job System is a robust, feature-rich background job processing framework that allows you to defer time-consuming tasks to be processed asynchronously. Whether you're sending emails, processing images, generating reports, or handling any other resource-intensive operation, this system provides the tools you need.
 
 ### Why Use Queues?
 
