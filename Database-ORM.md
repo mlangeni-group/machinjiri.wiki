@@ -1,41 +1,4 @@
----
-
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Installation](#installation)
-3. [Quick Start](#quick-start)
-4. [Configuration](#configuration)
-5. [Basic Usage](#basic-usage)
-   - [Query Builder](#query-builder)
-   - [Raw Queries](#raw-queries)
-   - [Transactions](#transactions)
-6. [Intermediate Usage](#intermediate-usage)
-   - [Joins](#joins)
-   - [Aggregates](#aggregates)
-   - [Subqueries & Nested Where Clauses](#subqueries--nested-where-clauses)
-   - [MongoDB Support](#mongodb-support)
-7. [Advanced Usage](#advanced-usage)
-   - [Connection Pooling](#connection-pooling)
-   - [Query Caching](#query-caching)
-   - [Prefetching / Cache Warming](#prefetching--cache-warming)
-   - [Custom Grammars](#custom-grammars)
-8. [Schema Management](#schema-management)
-   - [Blueprint API](#blueprint-api)
-   - [Column Builder](#column-builder)
-9. [Migrations](#migrations)
-10. [Seeders](#seeders)
-11. [Factories](#factories)
-12. [Driver-Specific Notes](#driver-specific-notes)
-13. [Best Practices](#best-practices)
-14. [Troubleshooting](#troubleshooting)
-15. [API Reference](#api-reference)
-
----
-
-## Introduction
-
-The **Mlangeni Machinjiri Database System** is a standalone PHP database toolkit designed to give you a fluent, expressive API for working with relational databases (MySQL, PostgreSQL, SQLite) and document databases (MongoDB) — without forcing you to adopt a full framework.
+> The **Mlangeni Machinjiri Database System** is a standalone PHP database toolkit designed to give you a fluent, expressive API for working with relational databases (MySQL, PostgreSQL, SQLite) and document databases (MongoDB) — without forcing you to adopt a full framework.
 
 ### What it solves
 
