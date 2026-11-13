@@ -1,43 +1,4 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Features](#features)
-3. [Installation](#installation)
-4. [Quick Start (Beginner)](#quick-start-beginner)
-5. [Configuration](#configuration)
-6. [Core Concepts](#core-concepts)
-   - [Cache Stores](#cache-stores)
-   - [The CacheManager](#the-cachemanager)
-   - [CacheItem](#cacheitem)
-   - [Serializers & Compression](#serializers--compression)
-   - [Metrics](#metrics)
-   - [Tagged Cache](#tagged-cache)
-   - [Stampede Protection](#stampede-protection)
-7. [Advanced Usage](#advanced-usage)
-   - [Per-Table Strategies & TTLs](#per-table-strategies--ttls)
-   - [Atomic Counters](#atomic-counters)
-   - [Bulk Operations](#bulk-operations)
-   - [Custom Stores](#custom-stores)
-   - [Custom Serializers](#custom-serializers)
-8. [Driver Reference](#driver-reference)
-   - [ArrayStore](#arraystore)
-   - [FileStore](#filestore)
-   - [RedisStore](#redisstore)
-9. [API Reference](#api-reference)
-   - [CacheStore Interface](#cachestore-interface)
-   - [CacheManager Methods](#cachemanager-methods)
-   - [TaggedCache Methods](#taggedcache-methods)
-10. [Performance Tuning](#performance-tuning)
-11. [Troubleshooting](#troubleshooting)
-12. [Best Practices](#best-practices)
-13. [Extending the System](#extending-the-system)
-14. [FAQ](#faq)
-
----
-
-## Introduction
-
-The Machinjiri Caching System is a PSR-inspired caching layer that lets you store expensive computation results, database queries, or API responses so they can be retrieved instantly on subsequent requests.
+> The Machinjiri Caching System is a PSR-inspired caching layer that lets you store expensive computation results, database queries, or API responses so they can be retrieved instantly on subsequent requests.
 
 It is designed around three principles:
 
