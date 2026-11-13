@@ -37,3 +37,4 @@
   - [[Webhooks]]
   - [[UUID Generations]]
   - [[Terminal]]
+  - [[Helper Function]]
