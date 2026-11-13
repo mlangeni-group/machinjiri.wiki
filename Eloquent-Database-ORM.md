@@ -1,35 +1,4 @@
-> A lightweight, powerful ActiveRecord ORM for PHP with query builder, model events, soft deletes, caching, and DateTime handling.
-
----
-
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Installation](#installation)
-3. [Quick Start](#quick-start)
-4. [Configuration](#configuration)
-5. [Models](#models)
-6. [Query Builder](#query-builder)
-7. [CRUD Operations](#crud-operations)
-8. [Attribute Casting](#attribute-casting)
-9. [DateTime Handling](#datetime-handling)
-10. [Soft Deletes](#soft-deletes)
-11. [Model Events](#model-events)
-12. [Caching](#caching)
-13. [Timestamps](#timestamps)
-14. [Schema Builder](#schema-builder)
-15. [Aggregates & Analytics](#aggregates--analytics)
-16. [Code Generation](#code-generation)
-17. [Advanced Patterns](#advanced-patterns)
-18. [API Reference](#api-reference)
-19. [Best Practices](#best-practices)
-20. [Troubleshooting](#troubleshooting)
-
----
-
-## Introduction
-
-The **Machinjiri ORM** is a lightweight ActiveRecord-style ORM built for the Machinjiri PHP framework. It provides an intuitive, expressive API for interacting with your database — inspired by Laravel's Eloquent but designed to be dependency-light and easy to understand.
+> The **Machinjiri ORM** is a lightweight ActiveRecord-style ORM built for the Machinjiri PHP framework. It provides an intuitive, expressive API for interacting with your database — inspired by Laravel's Eloquent but designed to be dependency-light and easy to understand.
 
 ### Key Features
 
