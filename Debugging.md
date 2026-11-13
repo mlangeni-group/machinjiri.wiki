@@ -1,27 +1,4 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Installation & Requirements](#installation--requirements)
-3. [Quick Start](#quick-start)
-4. [Core Components](#core-components)
-   - [Debugger](#debugger)
-   - [Dumper](#dumper)
-5. [Beginner Guide](#beginner-guide)
-6. [Intermediate Guide](#intermediate-guide)
-7. [Advanced Guide](#advanced-guide)
-8. [API Reference](#api-reference)
-9. [Configuration](#configuration)
-10. [Security Considerations](#security-considerations)
-11. [Testing](#testing)
-12. [Best Practices](#best-practices)
-13. [Troubleshooting](#troubleshooting)
-14. [FAQ](#faq)
-
----
-
-## Introduction
-
-The **Machinjiri Debugging System** provides two complementary classes:
+> The **Machinjiri Debugging System** provides two complementary classes:
 
 | Class | Purpose |
 |-------|---------|
