@@ -1,25 +1,3 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Getting Started](#getting-started)
-3. [Application & Container Helpers](#application--container-helpers)
-4. [Configuration Helpers](#configuration-helpers)
-5. [Path Helpers](#path-helpers)
-6. [Environment Helpers](#environment-helpers)
-7. [Caching Helpers](#caching-helpers)
-8. [Database Helpers](#database-helpers)
-9. [Date & Time Helpers](#date--time-helpers)
-10. [Debugging Helpers](#debugging-helpers)
-11. [Event Helpers](#event-helpers)
-12. [HTTP Client Helpers](#http-client-helpers)
-13. [Routing Helpers](#routing-helpers)
-14. [Security Helpers](#security-helpers)
-15. [View Helpers](#view-helpers)
-16. [Best Practices](#best-practices)
-17. [Quick Reference](#quick-reference)
-
----
-
 ## Introduction
 
 The Machinjiri Framework provides a comprehensive set of global helper functions that simplify common development tasks. These helpers are designed to reduce boilerplate code and make your application more readable and maintainable.
