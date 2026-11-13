@@ -40,8 +40,6 @@ Helper functions are globally accessible PHP functions that provide convenient s
 ## Getting Started
 
 ### Prerequisites
-
-- PHP 8.0 or higher
 - Machinjiri Framework installed and configured
 
 ### Basic Usage
