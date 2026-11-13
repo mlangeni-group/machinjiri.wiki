@@ -1,38 +1,4 @@
----
-
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Installation](#installation)
-3. [Architecture Overview](#architecture-overview)
-4. [Beginner Guide](#beginner-guide)
-   - [Your First FormRequest](#your-first-formrequest)
-   - [Basic Validation Rules](#basic-validation-rules)
-   - [Handling Errors](#handling-errors)
-   - [Displaying Old Input](#displaying-old-input)
-5. [Intermediate Guide](#intermediate-guide)
-   - [Custom Messages and Labels](#custom-messages-and-labels)
-   - [File Uploads](#file-uploads)
-   - [CSRF Protection](#csrf-protection)
-   - [AJAX / JSON Responses](#ajax--json-responses)
-6. [Advanced Guide](#advanced-guide)
-   - [Custom Validation Rules](#custom-validation-rules)
-   - [The RuleBuilder Fluent API](#the-rulebuilder-fluent-api)
-   - [Standalone FileUpload Class](#standalone-fileupload-class)
-   - [FormErrorBag Deep Dive](#formerrorbag-deep-dive)
-   - [UploadedFile Object](#uploadedfile-object)
-   - [Extending FormValidatorExtended](#extending-formvalidatorextended)
-   - [Testing Forms](#testing-forms)
-7. [Validation Rule Reference](#validation-rule-reference)
-8. [API Reference](#api-reference)
-9. [Best Practices](#best-practices)
-10. [Troubleshooting](#troubleshooting)
-
----
-
-## Introduction
-
-The **Machinjiri Forms Component** is a complete form-processing toolkit that sits between your HTTP layer and your application logic. It bundles:
+> The **Machinjiri Forms Component** is a complete form-processing toolkit that sits between your HTTP layer and your application logic. It bundles:
 
 | Class | Responsibility |
 |-------|---------------|
