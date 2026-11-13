@@ -1,37 +1,4 @@
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Installation & Requirements](#installation--requirements)
-3. [Component Overview](#component-overview)
-4. [Beginner Guide](#beginner-guide)
-   - [Generating a Random UUID (v4)](#generating-a-random-uuid-v4)
-   - [Generating a ULID](#generating-a-ulid)
-   - [Generating a Simple Numeric OTP](#generating-a-simple-numeric-otp)
-5. [Intermediate Guide](#intermediate-guide)
-   - [UUID Versions Explained](#uuid-versions-explained)
-   - [Working with UUID Objects](#working-with-uuid-objects)
-   - [Parsing & Validating ULIDs](#parsing--validating-ulids)
-   - [Monotonic ULIDs](#monotonic-ulids)
-   - [OTP Types & Customization](#otp-types--customization)
-   - [Storing & Verifying OTPs with Cache](#storing--verifying-otps-with-cache)
-6. [Advanced Guide](#advanced-guide)
-   - [UUID Version 1 (Time-based) Internals](#uuid-version-1-time-based-internals)
-   - [UUID Version 3 (Name-based, MD5)](#uuid-version-3-name-based-md5)
-   - [ULID Bit Layout & Encoding](#ulid-bit-layout--encoding)
-   - [TOTP (RFC 6238) — 2FA Ready](#totp-rfc-6238--2fa-ready)
-   - [Security Considerations](#security-considerations)
-   - [Extending & Integrating](#extending--integrating)
-7. [API Reference](#api-reference)
-8. [Comparison Tables](#comparison-tables)
-9. [Common Pitfalls](#common-pitfalls)
-10. [FAQ](#faq)
-11. [License](#license)
-
----
-
-## Introduction
-
-This component library provides four related tools for generating unique and/or short-lived identifiers:
+> This component library provides four related tools for generating unique and/or short-lived identifiers:
 
 | Tool | Purpose | Typical Use |
 |------|---------|-------------|
