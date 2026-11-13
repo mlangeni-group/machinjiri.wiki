@@ -1,36 +1,4 @@
----
-
-## Table of Contents
-
-1. [Introduction](#introduction)
-2. [Beginner Guide](#beginner-guide)
-   - [What is a Controller?](#what-is-a-controller)
-   - [What is Middleware?](#what-is-middleware)
-   - [Creating Your First Controller](#creating-your-first-controller)
-   - [Creating Your First Middleware](#creating-your-first-middleware)
-3. [Intermediate Guide](#intermediate-guide)
-   - [Controller Helpers Reference](#controller-helpers-reference)
-   - [Working with Views](#working-with-views)
-   - [Handling Forms & Validation](#handling-forms--validation)
-   - [File Uploads](#file-uploads)
-   - [Flash Messages & Old Input](#flash-messages--old-input)
-   - [Middleware Helpers](#middleware-helpers)
-4. [Advanced Guide](#advanced-guide)
-   - [Dependency Injection in Controllers](#dependency-injection-in-controllers)
-   - [Custom FormRequest Validation](#custom-formrequest-validation)
-   - [Middleware Pipeline & Execution Flow](#middleware-pipeline--execution-flow)
-   - [CSRF Protection Deep Dive](#csrf-protection-deep-dive)
-   - [AJAX & JSON Responses](#ajax--json-responses)
-   - [Middleware Termination Hooks](#middleware-termination-hooks)
-5. [Complete API Reference](#complete-api-reference)
-6. [Best Practices](#best-practices)
-7. [Troubleshooting](#troubleshooting)
-
----
-
-## Introduction
-
-The Machinjiri framework provides two foundational abstract classes that power the HTTP layer of your application:
+> The Machinjiri framework provides two foundational abstract classes that power the HTTP layer of your application:
 
 | Class | Purpose |
 |-------|---------|
