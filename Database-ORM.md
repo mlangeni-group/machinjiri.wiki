@@ -1,736 +1,1316 @@
-> The **Mlangeni Machinjiri Database System** is a standalone PHP database toolkit designed to give you a fluent, expressive API for working with relational databases (MySQL, PostgreSQL, SQLite) and document databases (MongoDB) — without forcing you to adopt a full framework.
+# Machinjiri Database Component
 
-### What it solves
+The Machinjiri database component provides a shared PDO connection layer for
+MySQL, PostgreSQL, SQLite, custom PDO DSNs, and MongoDB. It supports prepared
+queries, read replicas, deterministic sharding, connection pooling, and
+transactions.
 
-- **Consistent API across multiple database drivers**
-- **Connection pooling** to reuse expensive database connections
-- **Intelligent query caching** with tag-based invalidation
-- **Schema-as-code** via `Blueprint` and `ColumnBuilder`
-- **Migration, Seeder, and Factory tooling** for managing schema and test data
-- **MongoDB support** through a parallel query builder
-
-### Core Components
-
-| Component | Purpose |
-|-----------|---------|
-| `DatabaseConnection` | Singleton connection manager with pooling and transaction support |
-| `QueryBuilder` | Fluent SQL builder for SELECT/INSERT/UPDATE/DELETE and DDL |
-| `MongoQueryBuilder` | Fluent MongoDB query builder |
-| `CachedQueryBuilder` | Decorator for caching query results |
-| `Blueprint` | Schema builder for CREATE/ALTER/DROP tables |
-| `ColumnBuilder` | Chainable column modifiers (nullable, unique, etc.) |
-| `MigrationHandler` / `MigrationCreator` | Migration file creation and execution |
-| `SeederManager` / `Seeder` | Seeder file generation and execution |
-| `FactoryManager` / `Factory` / `ModelFactory` | Test data factories using Faker |
-| `Grammar` / `MySqlGrammar` / `PostgresGrammar` / `SQLiteGrammar` | SQL dialect compilation |
-| `PrefetchManager` | Cache warming based on logs or query lists |
-
----
-
-## Installation
-
-### Requirements
-
-- PDO extension with the appropriate driver (`pdo_mysql`, `pdo_pgsql`, `pdo_sqlite`)
-- For MongoDB: `mongodb/mongodb` via Composer
-- For factories: `fakerphp/faker` via Composer
-
-### Composer
-
-```bash
-composer require mlangeni/machinjiri
-```
-
-If you plan to use factories:
-
-```bash
-composer require fakerphp/faker
-```
-
-If you plan to use MongoDB:
-
-```bash
-composer require mongodb/mongodb
-```
-
----
-
-## Quick Start
+The main entry point is:
 
 ```php
-<?php
-use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
-use Mlangeni\Machinjiri\Core\Database\Builders\QueryBuilder;
-
-// 1. Configure the connection
-DatabaseConnection::setConfig([
-    'driver' => 'mysql',
-    'host' => '127.0.0.1',
-    'port' => 3306,
-    'database' => 'my_app',
-    'username' => 'root',
-    'password' => 'secret',
-    'charset' => 'utf8mb4',
-]);
-
-// 2. Query data
-$users = (new QueryBuilder('users'))
-    ->select(['id', 'name', 'email'])
-    ->where('active', '=', 1)
-    ->orderBy('name', 'ASC')
-    ->limit(10)
-    ->get();
-
-// 3. Insert data
-(new QueryBuilder('users'))->insert([
-    'name' => 'Jane Doe',
-    'email' => 'jane@example.com',
-    'created_at' => date('Y-m-d H:i:s'),
-])->execute();
+Mlangeni\Machinjiri\Core\Database\DatabaseConnection
 ```
 
----
+Configuration is loaded through
+`Mlangeni\Machinjiri\Core\Database\Config\DatabaseConfiguration`.
+
+> [!IMPORTANT]
+> The SQL API currently uses PDO. `DatabaseConnection::executeQuery()` is for
+> SQL drivers; use `DatabaseConnection::getInstance()` for the MongoDB client.
+
+## Table of contents
+
+- [Requirements](#requirements)
+- [How it works](#how-it-works)
+- [Component map](#component-map)
+- [Configuration](#configuration)
+- [Beginner usage](#beginner-usage)
+- [SQL QueryBuilder](#sql-querybuilder)
+- [MongoQueryBuilder](#mongoquerybuilder)
+- [Query caching and prefetch](#query-caching-and-prefetch)
+- [Schema builder and Blueprint](#schema-builder-and-blueprint)
+- [Column definitions](#column-definitions)
+- [Migrations](#migrations)
+- [Seeders](#seeders)
+- [Factories and sample data](#factories-and-sample-data)
+- [Grammars](#grammars)
+- [Query parameters](#query-parameters)
+- [Fetching results](#fetching-results)
+- [Transactions](#transactions)
+- [Connection lifecycle](#connection-lifecycle)
+- [Read replicas](#read-replicas)
+- [Sharding](#sharding)
+- [Connection pooling](#connection-pooling)
+- [SQLite](#sqlite)
+- [MongoDB](#mongodb)
+- [Custom PDO drivers](#custom-pdo-drivers)
+- [Error handling](#error-handling)
+- [Advanced usage](#advanced-usage)
+- [Security guide](#security-guide)
+- [Troubleshooting](#troubleshooting)
+- [API reference](#api-reference)
+
+## Requirements
+
+- PHP 8.4 or newer
+- PDO
+- A PDO extension matching the SQL driver:
+  - `pdo_mysql`
+  - `pdo_pgsql`
+  - `pdo_sqlite`
+- Optional:
+  - `mongodb/mongodb` for MongoDB
+
+The SQL connection factory is defined in
+`Mlangeni\Machinjiri\Core\Database\Connection\Factory`.
+
+## How it works
+
+```text
+Application
+    |
+    v
+DatabaseConnection
+    |
+    +-- Resolver       -> selects primary, replica, or shard
+    +-- Factory        -> creates PDO or MongoDB connections
+    +-- Pool           -> borrows and releases PDO connections
+    +-- TransactionManager -> owns the active transaction connection
+    +-- PdoQueryRunner -> prepares and executes SQL
+```
+
+The component stores process-wide connection state in
+`Mlangeni\Machinjiri\Core\Database\Connection\State`. A normal application
+request should configure the database once, use the static API, and let the
+framework provider manage shutdown.
+
+## Component map
+
+| Area | Main classes | Purpose |
+| --- | --- | --- |
+| Configuration | `Config\DatabaseConfiguration` | Loads and validates the selected database config |
+| Connections | `DatabaseConnection`, `Connection\Pool`, `Connection\Resolver`, `Connection\TransactionManager` | Configures, routes, borrows, and manages database connections |
+| SQL building | `Builders\QueryBuilder`, `Builders\ColumnBuilder` | Builds SQL queries, writes, aggregates, and lower-level schema statements |
+| MongoDB building | `Builders\MongoQueryBuilder` | Builds collection reads and writes for MongoDB |
+| Schema | `Schema\Blueprint` | Defines columns, keys, indexes, and basic table operations |
+| SQL dialects | `Grammars\Grammar`, `MySqlGrammar`, `PostgresGrammar`, `SQLiteGrammar` | Compiles database-specific types and DDL fragments |
+| Migrations | `Migrations\MigrationCreator`, `Migrations\MigrationHandler` | Generates, tracks, applies, and rolls back migration files |
+| Seeding | `Seeder\Seeder`, `Seeder\SeederManager` | Defines and runs repeatable data seeders |
+| Factories | `Factory\Factory`, `Factory\ModelFactory`, `Factory\FactoryManager` | Generates fake data and optionally persists records |
+| Caching | `Caching\CachedQueryBuilder`, `Caching\PrefetchManager` | Decorates queries with caching and runs cache warmers |
+| Contracts | `Contracts\FactoryInterface` | Defines the generated file-based factory contract |
 
 ## Configuration
 
-Configuration is done once per request via `DatabaseConnection::setConfig()`.
+Database configuration belongs in `config/core/database.php` in this project.
 
-### Basic Relational Configuration
+### SQLite example
 
 ```php
-DatabaseConnection::setConfig([
-    'driver'   => 'mysql',      // mysql | pgsql | sqlite | mongodb | custom
-    'host'     => '127.0.0.1',
-    'port'     => 3306,
-    'database' => 'my_app',
-    'username' => 'root',
-    'password' => 'secret',
-    'charset'  => 'utf8mb4',
-    'options'  => [],            // optional PDO driver options
-]);
+<?php
+
+return [
+    'default' => 'sqlite',
+    'prefetch' => false,
+
+    'connections' => [
+        'sqlite' => [
+            'driver' => 'sqlite',
+            'database' => env('DB_SQLITE_DATABASE', database_path('test.sqlite')),
+        ],
+    ],
+];
 ```
 
-### SQLite
+PDO SQLite may create the file when the path's parent directory exists and is
+writable. The configuration object's explicit `valdateSQliteCfg()` helper
+requires an existing file, but the connection factory does not call that
+helper automatically.
+
+### MySQL example
 
 ```php
-DatabaseConnection::setPath(__DIR__ . '/database/database.sqlite');
-DatabaseConnection::setConfig(['driver' => 'sqlite']);
+<?php
+
+return [
+    'default' => 'mysql',
+    'prefetch' => false,
+
+    'connections' => [
+        'mysql' => [
+            'driver' => 'mysql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', 3306),
+            'database' => env('DB_DATABASE', 'app'),
+            'username' => env('DB_USERNAME', 'app'),
+            'password' => env('DB_PASSWORD', ''),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'options' => [],
+            'replicas' => [],
+            'shards' => [],
+        ],
+    ],
+];
 ```
 
-You may also pass a directory; the system will create `database.sqlite` inside it if needed.
-
-### PostgreSQL
+### PostgreSQL example
 
 ```php
-DatabaseConnection::setConfig([
-    'driver'   => 'pgsql',
-    'host'     => '127.0.0.1',
-    'port'     => 5432,
-    'database' => 'my_app',
-    'username' => 'postgres',
-    'password' => 'secret',
-]);
+<?php
+
+return [
+    'default' => 'pgsql',
+    'prefetch' => false,
+
+    'connections' => [
+        'pgsql' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PGSQL_PORT', 5432),
+            'database' => env('DB_DATABASE', 'app'),
+            'username' => env('DB_USERNAME', 'app'),
+            'password' => env('DB_PASSWORD', ''),
+            'options' => [],
+            'replicas' => [],
+            'shards' => [],
+        ],
+    ],
+];
 ```
 
-### MongoDB
+The configuration keys at the top level are:
+
+| Key | Purpose |
+| --- | --- |
+| `default` | Active connection name and supported driver |
+| `prefetch` | Enables framework database prefetch support |
+| `connect-multiple` | Declares that multiple connection definitions are available |
+| `pool` | Connection-pool settings |
+| `connections` | Driver-specific connection definitions |
+
+Supported drivers are `mysql`, `pgsql`, `sqlite`, `mongodb`, and `custom`.
+
+`DatabaseConfiguration` is constructed with the framework `Container` and
+loads its `database` configuration. It exposes:
+
+| Method | Description |
+| --- | --- |
+| `getDriver()` | Current default driver |
+| `getConnCfg()` | Active connection options |
+| `getCfg()` | Full database configuration array |
+| `getPoolCfg()` | Pool configuration array |
+| `useMultipleConns()` | `connect-multiple` setting |
+| `prefetch()` | Parsed prefetch setting |
+| `setDriver($driver)` | Selects another supported configured driver |
+
+It also contains legacy validation methods named `valdateMySQLCfg()` and
+`valdateSQliteCfg()` (spelling as implemented). They are not automatically
+invoked as part of normal connection creation; validate connection details
+through application configuration and test the actual PDO connection.
+
+## Beginner usage
+
+In an application bootstrapped by Machinjiri, the database provider normally
+creates and configures `DatabaseConnection` automatically.
+
+### Run a query
 
 ```php
-DatabaseConnection::setConfig([
-    'driver'   => 'mongodb',
-    'host'     => 'localhost',
-    'port'     => 27017,
+use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
+
+$statement = DatabaseConnection::executeQuery(
+    'SELECT id, name, email FROM users WHERE active = :active',
+    ['active' => 1]
+);
+
+$users = $statement->fetchAll();
+```
+
+### Insert data
+
+```php
+DatabaseConnection::executeQuery(
+    'INSERT INTO users (name, email) VALUES (:name, :email)',
+    [
+        'name' => 'Ada Lovelace',
+        'email' => 'ada@example.com',
+    ]
+);
+```
+
+MySQL and SQLite commonly expose the generated primary key after an insert
+through PDO:
+
+```php
+$connection = DatabaseConnection::getInstance();
+$connection->lastInsertId();
+```
+
+Do not combine direct borrowing with `executeQuery()` and assume the direct
+borrowed connection is transaction-bound. When a transaction is active,
+`executeQuery()` uses the transaction connection automatically.
+
+### Update data
+
+```php
+$statement = DatabaseConnection::executeQuery(
+    'UPDATE users SET active = :active WHERE id = :id',
+    [
+        'active' => 0,
+        'id' => 42,
+    ]
+);
+
+echo $statement->rowCount();
+```
+
+### Delete data
+
+```php
+$statement = DatabaseConnection::executeQuery(
+    'DELETE FROM users WHERE id = :id',
+    ['id' => 42]
+);
+
+echo $statement->rowCount();
+```
+
+## Query parameters
+
+`executeQuery()` prepares the SQL and calls `PDOStatement::execute()` with the
+supplied parameter array.
+
+Use positional parameters:
+
+```php
+$statement = DatabaseConnection::executeQuery(
+    'SELECT * FROM users WHERE email = ?',
+    ['ada@example.com']
+);
+```
+
+Use named parameters:
+
+```php
+$statement = DatabaseConnection::executeQuery(
+    'SELECT * FROM users WHERE email = :email',
+    ['email' => 'ada@example.com']
+);
+```
+
+Named parameters can be passed either as an associative array or as a
+convenience array. Positional PDO behavior is driver and statement dependent,
+so named parameters are recommended for readability.
+
+Never concatenate user input into SQL:
+
+```php
+// Unsafe
+"SELECT * FROM users WHERE email = '{$email}'"
+
+// Safe
+'SELECT * FROM users WHERE email = :email'
+```
+
+## Fetching results
+
+`executeQuery()` returns `PDOStatement`. The default fetch mode is associative
+`PDO::FETCH_ASSOC` unless overridden in the connection `options`.
+
+```php
+$statement = DatabaseConnection::executeQuery(
+    'SELECT id, name FROM users'
+);
+
+while ($row = $statement->fetch()) {
+    echo $row['name'], PHP_EOL;
+}
+
+$statement = DatabaseConnection::executeQuery('SELECT COUNT(*) AS total FROM users');
+$row = $statement->fetch();
+echo $row['total'];
+```
+
+Reset or use separate statements when changing fetch modes:
+
+```php
+$statement->setFetchMode(PDO::FETCH_OBJ);
+$user = $statement->fetch();
+echo $user->name;
+```
+
+## Transactions
+
+Transactions use one process/request-level connection.
+
+```php
+use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
+
+DatabaseConnection::beginTransaction();
+
+try {
+    DatabaseConnection::executeQuery(
+        'UPDATE accounts SET balance = balance - :amount WHERE id = :id',
+        ['amount' => 100, 'id' => 1]
+    );
+
+    DatabaseConnection::executeQuery(
+        'UPDATE accounts SET balance = balance + :amount WHERE id = :id',
+        ['amount' => 100, 'id' => 2]
+    );
+
+    DatabaseConnection::commit();
+} catch (Throwable $exception) {
+    DatabaseConnection::rollback();
+    throw $exception;
+}
+```
+
+Rules:
+
+- Calling `beginTransaction()` twice throws an error.
+- Every query executed while a transaction is active uses that transaction
+  connection.
+- A transaction cannot switch to another shard.
+- Always commit or roll back on every exit path.
+- A rollback releases the transaction connection.
+
+## Connection lifecycle
+
+### Automatic connection pooling
+
+Use `withConnection()` when you need raw PDO access:
+
+```php
+$names = DatabaseConnection::withConnection(function (PDO $connection) {
+    return $connection
+        ->query('SELECT name FROM users')
+        ->fetchAll(PDO::FETCH_COLUMN);
+});
+```
+
+The connection is released automatically in `finally`, even if the callback
+throws.
+
+### Direct borrowing
+
+```php
+$connection = DatabaseConnection::getInstance();
+
+try {
+    $statement = $connection->prepare('SELECT * FROM users');
+    $statement->execute();
+} finally {
+    DatabaseConnection::releaseConnection($connection);
+}
+```
+
+Only release connections that this component borrowed or that you create under
+a pooling callback. Releasing an unknown PDO object is harmless, but the
+provided connection should still be used for a single coherent operation.
+
+## Read replicas
+
+Configure replicas as a list of connection-option overrides:
+
+```php
+'replicas' => [
+    [
+        'host' => 'db-read-1.example',
+        'port' => 3306,
+        'username' => 'reader',
+        'password' => 'secret',
+        'database' => 'app',
+    ],
+    [
+        'host' => 'db-read-2.example',
+        'port' => 3306,
+        'username' => 'reader',
+        'password' => 'secret',
+        'database' => 'app',
+    ],
+],
+```
+
+Each replica inherits the primary connection values and overrides only the keys
+it defines.
+
+By default, `executeQuery()` sends a statement to a replica if:
+
+- at least one replica exists,
+- the SQL begins with `SELECT`, `SHOW`, `DESCRIBE`, `DESC`, or `EXPLAIN`,
+- the statement does not contain a locking or read-side-effect pattern.
+
+Unsafe or write-like SQL remains on the primary. Examples include:
+
+- `INSERT`
+- `UPDATE`
+- `DELETE`
+- `SELECT ... FOR UPDATE`
+- `SELECT ... LOCK IN SHARE MODE`
+- SQL containing `NEXTVAL(` or `LAST_INSERT_ID()`
+
+Replica selection alternates in round-robin order for each route.
+
+For raw access, request a replica explicitly:
+
+```php
+$replica = DatabaseConnection::getInstance(null, true);
+```
+
+Replica lag may make a read immediately after a write incorrect. Use a primary
+connection or transaction for read-after-write consistency.
+
+## Sharding
+
+Configure shards as a list:
+
+```php
+'shards' => [
+    ['database' => 'app_shard_0'],
+    ['database' => 'app_shard_1', 'host' => 'shard-db.example'],
+],
+```
+
+Pass a stable tenant, account, or entity key:
+
+```php
+DatabaseConnection::executeQuery(
+    'SELECT * FROM users WHERE tenant_id = :tenant_id',
+    ['tenant_id' => 123],
+    'tenant-123'
+);
+```
+
+The shard index is deterministic:
+
+```text
+SHA-256(shard key) -> first 8 hexadecimal digits
+                    -> modulo number of shards
+```
+
+The same key always selects the same configured shard. Shards inherit the
+primary connection settings; each shard entry can override fields such as
+`host`, `port`, `database`, `username`, or `password`.
+
+Sharding requires:
+
+- a non-empty list of shards,
+- a list that is not associative,
+- a shard key passed to `executeQuery()` or `getInstance()`.
+
+## Connection pooling
+
+Pooling is disabled unless the `pool` section is configured.
+
+```php
+'pool' => [
+    'enabled' => true,
+    'max_connections' => 20,
+    'min_connections' => 2,
+    'idle_timeout' => 60,
+    'wait_timeout' => 5,
+    'persistent' => false,
+],
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Enables pooling |
+| `max_connections` | `10` | Maximum borrowed connections |
+| `min_connections` | `2` | Target minimum retained at shutdown |
+| `idle_timeout` | `60` | Intended idle lifetime in seconds |
+| `wait_timeout` | `5` | Maximum wait for a borrowed connection |
+| `persistent` | `false` | Requests PDO persistent connections |
+
+Persistent PDO connections are disabled automatically for SQLite.
+
+When pooling is enabled, a connection is matched to the primary, replica,
+shard, and driver route that created it. Dead connections are discarded.
+
+> [!NOTE]
+> `setConfig()` initializes pooling settings before constructing the
+> connection. Direct construction with `new DatabaseConnection($dbCfg)` uses
+> the configuration state but does not itself apply the `pool` settings.
+
+The pool currently creates no background idle timeout worker. `idleTimeout`
+is stored but the current pool implementation does not remove a connection
+based on idle age. Pool shutdown trims excess idle connections toward
+`minConnections`.
+
+When `enabled` is false, one connection is cached per resolved route in
+`simpleConnections` and reused for the lifetime of the component.
+
+## SQLite
+
+Set the database path in configuration:
+
+```php
+'sqlite' => [
+    'driver' => 'sqlite',
+    'database' => '/absolute/path/to/application.sqlite',
+],
+```
+
+Or set the process-wide SQLite path:
+
+```php
+DatabaseConnection::setPath('/absolute/path/to/application.sqlite');
+```
+
+For SQLite borrowing, `Factory` uses `State::$path` as the database path when it
+is set. The resolver and shard configuration do not add SQLite host/port
+configuration.
+
+Do not use persistent PDO options for SQLite; persistent connections are
+automatically disabled for the SQLite factory.
+
+## MongoDB
+
+Add a supported MongoDB connection:
+
+```php
+'mongodb' => [
+    'driver' => 'mongodb',
+    'host' => '127.0.0.1',
+    'port' => 27017,
+    'database' => 'app',
     'username' => null,
     'password' => null,
-    'database' => 'my_app',
-    'uri'      => 'mongodb://localhost:27017', // optional
-    'options'  => [],                          // optional
-]);
+    'uri' => null,
+    'options' => [],
+],
 ```
 
-### Custom PDO DSN
+Retrieve the singleton `MongoDB\Client`:
 
 ```php
-DatabaseConnection::setConfig([
-    'driver'   => 'custom',
-    'dsn'      => 'odbc:Driver={SQL Server};Server=localhost;Database=my_app',
-    'username' => 'sa',
+$client = DatabaseConnection::getInstance();
+$collection = $client->selectDatabase('app')->selectCollection('users');
+
+$cursor = $collection->find(['active' => true]);
+```
+
+The MongoDB factory is lazy. It creates the client on the first call to
+`getInstance()`.
+
+## Custom PDO drivers
+
+Custom drivers require a PDO DSN:
+
+```php
+'custom' => [
+    'driver' => 'custom',
+    'dsn' => 'odbc:Database=app',
+    'username' => 'app',
     'password' => 'secret',
-]);
+    'options' => [],
+],
 ```
 
-### Pooling Configuration
-
-Pooling is disabled by default. Enable it under the `pool` key:
+Set `default` to `custom`, then:
 
 ```php
-DatabaseConnection::setConfig([
-    'driver' => 'mysql',
-    // ... connection details ...
-    'pool' => [
-        'enabled'         => true,
-        'max_connections' => 20,
-        'min_connections' => 2,
-        'idle_timeout'    => 60,     // seconds
-        'wait_timeout'    => 5,      // seconds to wait for a free connection
-        'persistent'      => false,  // use PDO::ATTR_PERSISTENT
-    ],
+$pdo = DatabaseConnection::getInstance();
+```
+
+The custom factory does not construct a SQL string around the DSN. The DSN
+must be valid for the PDO extension and server installed in the environment.
+
+## Error handling
+
+Configuration, connection, and query failures use framework database
+exceptions.
+
+```php
+use Mlangeni\Machinjiri\Core\Exceptions\DatabaseException;
+
+try {
+    DatabaseConnection::executeQuery(
+        'INSERT INTO users (email) VALUES (:email)',
+        ['email' => 'ada@example.com']
+    );
+} catch (DatabaseException $exception) {
+    error_log($exception->getMessage());
+    throw $exception;
+}
+```
+
+The component maps PDO exceptions to database exceptions. It does not hide
+details from the exception message. Avoid exposing raw exception text to
+untrusted API users or browser responses.
+
+## Advanced usage
+
+### Request a specific route
+
+```php
+$readConnection = DatabaseConnection::getInstance('tenant-123', true);
+$writeConnection = DatabaseConnection::getInstance('tenant-123', false);
+```
+
+For SQL queries, prefer passing the shard key directly:
+
+```php
+$statement = DatabaseConnection::executeQuery(
+    'SELECT * FROM orders WHERE tenant_id = :tenant_id',
+    ['tenant_id' => 123],
+    'tenant-123'
+);
+```
+
+### Override PDO options
+
+```php
+'options' => [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    PDO::ATTR_EMULATE_PREPARES => false,
+],
+```
+
+The factory first creates secure defaults and then replaces them with user
+supplied `options` using `array_replace()`. A caller may deliberately change
+fetch or PDO emulation behavior, so verify changes for the active driver.
+
+### Use SQL grammars
+
+The database component includes MySQL and PostgreSQL SQL grammars.
+
+```php
+use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
+
+$grammar = DatabaseConnection::getGrammar();
+
+$createSql = $grammar->compileCreateTable('users', [
+    'id INTEGER PRIMARY KEY',
+    'email VARCHAR(255)',
 ]);
 ```
 
-> **Note:** Pooling is process-local in PHP-FPM. Since PHP tears down state at the end of each request, the pool only lives for the duration of a single request unless you use persistent PDO connections in a long-running worker (Swoole, RoadRunner, FrankenPHP, etc.). Pooling is most beneficial in long-running environments.
+`getGrammar()` returns `PostgresGrammar` for `pgsql` and `MySqlGrammar` for all
+other non-PostgreSQL default cases. It is primarily useful for schema and
+migration code.
 
----
+### Query events
 
-## Basic Usage
+`PdoQueryRunner` emits a `query.executed` database event after a successful
+prepared statement execution. The event payload contains:
 
-### Query Builder
+```php
+[
+    'query' => $sql,
+    'params' => $params,
+]
+```
 
-The `QueryBuilder` class is the primary interface for relational queries.
+Do not log parameters containing passwords, tokens, or personal data.
 
-#### SELECT
+## Security guide
+
+- Always use prepared statements for runtime values.
+- Do not put untrusted SQL identifiers into a query.
+- Validate and allow-list table names and column names before grammar or SQL
+  interpolation.
+- Keep database credentials in environment variables.
+- Do not commit `.env` or credential files.
+- Use a least-privilege database account.
+- Enable TLS if the database server is reachable over an untrusted network.
+- Avoid exposing database exception messages directly to clients.
+- Never log complete parameter arrays by default.
+- Explicitly pin reads to the primary when read-after-write consistency matters.
+
+## Troubleshooting
+
+### `DatabaseConnection has not been configured`
+
+Create the database configuration and call the framework provider or
+`DatabaseConnection::setConfig()` before executing a query.
+
+```php
+$database = new DatabaseConfiguration($container);
+DatabaseConnection::setConfig($database);
+```
+
+### `Database configuration must specify a 'driver'`
+
+Ensure `default` exists and names a key in `connections`, and ensure that key's
+`driver` is set.
+
+### `Config for mysql not set`
+
+The configuration key in `connections` must match `default`.
+
+For example:
+
+```php
+'default' => 'mysql',
+'connections' => [
+    'mysql' => [
+        // ...
+    ],
+],
+```
+
+### `A shard key requires 'shards'`
+
+Do not pass a shard key unless `shards` is configured as a non-empty indexed
+array.
+
+### `Database 'replicas' must be a list`
+
+Use an indexed list of arrays:
+
+```php
+'replicas' => [
+    ['host' => 'read-1.example'],
+    ['host' => 'read-2.example'],
+],
+```
+
+Do not use an associative array such as:
+
+```php
+'replicas' => [
+    'first' => ['host' => 'read-1.example'],
+],
+```
+
+### `Cannot unserialize a singleton`
+
+Do not serialize or unserialize `DatabaseConnection`. It intentionally rejects
+unserialization.
+
+### `A transaction is already active`
+
+Commit or roll back the current transaction before starting another.
+
+### `A transaction cannot execute queries on a different shard`
+
+Pass the same shard key to the transaction and all queries in the transaction.
+
+### `No free connection available`
+
+Increase `max_connections`, reduce connection hold time, or set a larger
+`wait_timeout`. The pool can also discard dead connections.
+
+### SQLite file was not found
+
+Create the database file or point `database` at an existing SQLite file.
+Check the absolute path and process permissions.
+
+### PDO driver is missing
+
+Install the PDO extension for the selected database and restart PHP-FPM or the
+PHP CLI process.
+
+## API reference
+
+### Static methods
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `setConfig(DatabaseConfiguration)` | `DatabaseConnection` | Applies configuration and constructs the singleton |
+| `setPath(string)` | `void` | Sets the SQLite database path |
+| `getInstance(?shardKey, bool readOnly)` | `PDO\|MongoDB\Client` | Borrows a PDO connection or returns the MongoDB client |
+| `releaseConnection(PDO)` | `void` | Returns a PDO connection to the pool |
+| `withConnection(callable, ?shardKey, bool readOnly)` | `mixed` | Safely borrows and releases PDO around a callback |
+| `executeQuery(string sql, array params, ?shardKey)` | `PDOStatement` | Runs a prepared SQL statement |
+| `beginTransaction(?shardKey)` | `void` | Begins a transaction |
+| `commit()` | `void` | Commits and releases the active transaction |
+| `rollback()` | `void` | Rolls back and releases the active transaction |
+| `getDriver()` | `string` | Returns the active driver |
+| `getGrammar()` | `Grammar` | Returns MySQL or PostgreSQL grammar |
+| `shutdown()` | `void` | Releases and trims pooled connections |
+
+### `executeQuery`
+
+```php
+executeQuery(
+    string $sql,
+    array $params = [],
+    string|int|null $shardKey = null
+): PDOStatement
+```
+
+- Active transaction: executes against the transaction connection.
+- Shard mismatch in an active transaction: throws `DatabaseException`.
+- Otherwise: borrows a connection and automatically releases it.
+- Read statement: may route to a replica.
+- Write statement: routes to the primary.
+
+### `withConnection`
+
+```php
+withConnection(
+    callable $callback,
+    string|int|null $shardKey = null,
+    bool $readOnly = false
+): mixed
+```
+
+The callback receives a borrowed `PDO` connection. The component always runs
+the release step in `finally`.
+
+### `beginTransaction`
+
+```php
+beginTransaction(string|int|null $shardKey = null): void
+```
+
+The shard key resolves the transaction route and is enforced for every later
+query.
+
+## Implementation limits
+
+Be aware of the following current behaviors:
+
+- Pool idle timeout cleanup is not yet implemented, despite configuration
+  storing `idle_timeout`.
+- Pool minimum connection prewarming is not implemented.
+- MongoDB is not supported by `executeQuery()`; use `getInstance()` and the
+  MongoDB client API.
+- `getGrammar()` defaults to MySQL grammar for drivers other than `pgsql`.
+- The transaction manager owns a single active transaction per process/request.
+- Pool state is process-wide and should be reviewed before using under a
+  persistent application server.
+
+## SQL QueryBuilder
+
+`Mlangeni\Machinjiri\Core\Database\Builders\QueryBuilder` builds and executes
+SQL through `DatabaseConnection`. Configure the database before constructing
+one, because the builder gets its grammar during construction.
 
 ```php
 use Mlangeni\Machinjiri\Core\Database\Builders\QueryBuilder;
 
-// All columns
-$rows = (new QueryBuilder('users'))->get();
+$users = QueryBuilder::builder('users')
+    ->select(['id', 'name', 'email'])
+    ->where('active', '=', true)
+    ->whereNull('deleted_at')
+    ->orderBy('name')
+    ->limit(20)
+    ->get();
+```
 
-// Specific columns
-$rows = (new QueryBuilder('users'))
+`new QueryBuilder('users')` and `QueryBuilder::builder('users')` are equivalent.
+The builder is fluent: methods that shape the query return the same builder;
+`get()`, `first()`, `execute()`, and aggregates execute it.
+
+### Selecting and filtering
+
+```php
+$query = QueryBuilder::builder('users')
     ->select(['id', 'name'])
-    ->get();
-
-// First row only
-$user = (new QueryBuilder('users'))
-    ->where('id', '=', 1)
-    ->first(); // returns array or null
-```
-
-#### WHERE clauses
-
-```php
-// Simple equality
-(new QueryBuilder('users'))->where('email', '=', 'a@b.com')->get();
-
-// Comparison operators: =, !=, >, >=, <, <=, like, in, is null
-(new QueryBuilder('products'))->where('price', '>', 100)->get();
-
-// AND / OR
-(new QueryBuilder('users'))
-    ->where('active', '=', 1)
+    ->where('active', '=', true)
     ->orWhere('role', '=', 'admin')
+    ->whereIn('status', ['trial', 'paid'])
+    ->whereNull('deleted_at')
+    ->orderBy('created_at', 'DESC')
+    ->limit(25)
+    ->offset(50);
+
+$rows = $query->get();
+$first = QueryBuilder::builder('users')->where('id', '=', 42)->first();
+```
+
+Supported SQL query methods:
+
+| Method | Behavior |
+| --- | --- |
+| `select(array $columns = ['*'])` | Select columns |
+| `distinct()` | Adds `DISTINCT` to the selection |
+| `join($table, $first, $operator, $second, $type = 'INNER')` | Adds a join condition |
+| `leftJoin($table, $first, $operator, $second)` | Adds a left join |
+| `where($column, $operator, $value, $boolean = 'AND')` | Adds a basic or nested condition |
+| `orWhere($column, $operator, $value)` | Adds an OR condition |
+| `whereIn($column, $values, $boolean = 'AND')` | Adds an `IN` condition |
+| `whereNull($column, $boolean = 'AND')` | Adds an `IS NULL` condition |
+| `whereDateRange($column, $start, $end, $boolean = 'AND')` | Adds inclusive lower/upper date bounds |
+| `whereCurrentWeek($column, $boolean = 'AND')` | Filters current week, Monday through Sunday |
+| `whereCurrentMonth($column, $boolean = 'AND')` | Filters current calendar month |
+| `whereCurrentYear($column, $boolean = 'AND')` | Filters current calendar year |
+| `groupBy($column)` | Adds one group-by column |
+| `orderBy($column, $direction = 'ASC')` | Adds ordering; non-`ASC` directions become `DESC` |
+| `limit($limit)` | Sets limit |
+| `offset($offset)` | Sets offset |
+| `onShard($shardKey)` | Selects a shard for this query |
+| `get()` | Returns all selected rows as an array |
+| `first()` | Returns the first row or `null` |
+| `execute(string $sql = '')` | Executes the current action or supplied SQL and returns rows/write metadata |
+| `insert(array $data)` | Configures a single-row insert |
+| `update(array $data)` | Configures an update |
+| `delete()` | Configures a delete |
+
+Nested where clauses take a closure that receives a builder:
+
+```php
+$rows = QueryBuilder::builder('users')
+    ->where(function (QueryBuilder $query) {
+        $query->where('role', '=', 'admin')
+              ->orWhere('role', '=', 'editor');
+    })
+    ->where('active', '=', true)
     ->get();
-
-// WHERE IN
-(new QueryBuilder('users'))->whereIn('id', [1, 2, 3])->get();
-
-// WHERE NULL
-(new QueryBuilder('users'))->whereNull('deleted_at')->get();
 ```
 
-#### INSERT
+Joins accept SQL expressions for the join columns:
 
 ```php
-(new QueryBuilder('users'))->insert([
-    'name'  => 'Jane',
-    'email' => 'jane@example.com',
-])->execute();
-// Returns ['rowCount' => 1, 'lastInsertId' => 42]
+$rows = QueryBuilder::builder('posts')
+    ->select(['posts.id', 'posts.title', 'users.name'])
+    ->leftJoin('users', 'posts.user_id', '=', 'users.id')
+    ->get();
 ```
 
-#### UPDATE
+Like raw SQL, column, table, join, and order identifiers are interpolated into
+the generated SQL rather than bound as values. Only use trusted identifiers,
+and allow-list any identifier that is selected dynamically.
+
+### Read queries, aggregates, and writes
 
 ```php
-(new QueryBuilder('users'))
-    ->where('id', '=', 1)
-    ->update(['name' => 'Janet'])
+$numberOfUsers = QueryBuilder::builder('users')->where('active', '=', true)->count();
+$total = QueryBuilder::builder('orders')->sum('total');
+$average = QueryBuilder::builder('orders')->avg('total');
+$lowest = QueryBuilder::builder('orders')->min('total');
+$highest = QueryBuilder::builder('orders')->max('total');
+```
+
+`count($column = '*', $distinct = false)` returns an integer. `sum()`, `avg()`,
+`min()`, and `max()` return the database aggregate value (or `null` when the
+result is absent).
+
+```php
+$insert = QueryBuilder::builder('users')
+    ->insert(['name' => 'Ada', 'email' => 'ada@example.com'])
     ->execute();
-```
 
-#### DELETE
+$update = QueryBuilder::builder('users')
+    ->where('id', '=', 42)
+    ->update(['active' => false])
+    ->execute();
 
-```php
-(new QueryBuilder('users'))
-    ->where('id', '=', 1)
+$delete = QueryBuilder::builder('users')
+    ->where('id', '=', 42)
     ->delete()
     ->execute();
 ```
 
-#### ORDER / LIMIT / OFFSET
+For a SELECT, `execute()` returns an array of rows. For an insert, update, or
+delete, it returns an array with `rowCount` and `lastInsertId`. The builder
+clears its internal state after execution, so create a new builder for another
+logical query. `insert()` accepts one associative row; bulk insert is not
+implemented by this method.
+
+`onShard()` applies to the next execution only. The builder resets that key
+afterward. The transaction behavior and read-replica classification are the
+same as `DatabaseConnection::executeQuery()`.
+
+### SQL Builder limitations
+
+- Identifiers are not escaped or validated by `QueryBuilder`; its grammar's
+  `wrapTable()` and `wrapColumn()` currently return the provided strings.
+- Only `INNER` (default) and the dedicated `LEFT` helper are straightforward
+  join patterns; `join()` takes a type string that is inserted into SQL.
+- `groupBy()` takes one column at a time and stores only the latest value.
+- Empty `whereIn()` input can generate `IN ()`; guard empty lists in calling
+  code.
+- `distinct()` and the supported predicate surface are intentionally smaller
+  than a full ORM/query language.
+- `distinct()` may duplicate columns when used with multiple selected columns;
+  inspect the generated SQL in that case.
+- Aggregates and pagination should be checked against the SQL dialect in use.
+
+### Builder-based schema statements
+
+The SQL builder also exposes direct schema methods in addition to Blueprint:
 
 ```php
-(new QueryBuilder('users'))
-    ->orderBy('created_at', 'DESC')
-    ->limit(20)
-    ->offset(40)
-    ->get();
+$query = new QueryBuilder();
+
+$query->createTable('audit_log', [
+    'id INTEGER PRIMARY KEY',
+    'message TEXT NOT NULL',
+])->execute();
+
+$query->alterTable('audit_log')
+    ->addColumn('created_at', 'TIMESTAMP')
+    ->execute();
 ```
 
-### Raw Queries
+Public schema helpers are `createTable($table, $columns, $options = [])`,
+`alterTable($table)`, `addColumn($column, $definition)`,
+`dropColumn($column)`, `modifyColumn($column, $definition)`,
+`addIndex($indexName, $columns, $type = '')`,
+`dropIndex($indexName)`, `renameColumn($oldName, $newName)`,
+`dropTable($table)`, `dropTableIfExists($table)`,
+`createTableWithBlueprint($table, $callback)`,
+`alterTableWithBlueprint($table, $callback)`,
+`compileSelect()`, `compileCreateTable()`, `getGrammar()`, and
+`getBindings()`.
 
-For complex SQL, use `DatabaseConnection::executeQuery()`:
+These are low-level SQL generation helpers. Definitions are inserted into SQL
+directly and must be trusted, dialect-correct SQL. `modifyColumn()` and
+`renameColumn()` are recorded by the builder but are not handled by its current
+`compileAlterTable()` implementation. Despite its name,
+`dropTableIfExists()` currently compiles a plain `DROP TABLE`.
 
-```php
-use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
+## MongoQueryBuilder
 
-$stmt = DatabaseConnection::executeQuery(
-    'SELECT * FROM users WHERE created_at > ? AND role = ?',
-    ['2024-01-01', 'admin']
-);
-
-$rows = $stmt->fetchAll();
-```
-
-Or, to borrow a connection and run arbitrary logic:
-
-```php
-DatabaseConnection::withConnection(function (PDO $pdo) {
-    $stmt = $pdo->query('SELECT 1');
-    return $stmt->fetchColumn();
-});
-```
-
-### Transactions
-
-```php
-use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
-
-try {
-    DatabaseConnection::beginTransaction();
-
-    (new QueryBuilder('accounts'))->where('id', '=', 1)->update(['balance' => 900])->execute();
-    (new QueryBuilder('accounts'))->where('id', '=', 2)->update(['balance' => 1100])->execute();
-
-    DatabaseConnection::commit();
-} catch (\Throwable $e) {
-    DatabaseConnection::rollback();
-    throw $e;
-}
-```
-
-> **Important:** Transactions hold a borrowed connection until commit/rollback. Do not call `commit()` or `rollback()` without an active transaction — the system will throw a `DatabaseException`.
-
----
-
-## Intermediate Usage
-
-### Joins
-
-```php
-(new QueryBuilder('users'))
-    ->select(['users.id', 'users.name', 'orders.total'])
-    ->join('orders', 'orders.user_id', '=', 'users.id')
-    ->where('orders.total', '>', 100)
-    ->get();
-
-// LEFT JOIN shortcut
-(new QueryBuilder('users'))
-    ->select(['users.id', 'orders.id AS order_id'])
-    ->leftJoin('orders', 'orders.user_id', '=', 'users.id')
-    ->get();
-```
-
-### Aggregates
-
-```php
-$count = (new QueryBuilder('users'))->where('active', '=', 1)->count();
-$sum   = (new QueryBuilder('orders'))->sum('total');
-$avg   = (new QueryBuilder('orders'))->avg('total');
-$min   = (new QueryBuilder('orders'))->min('total');
-$max   = (new QueryBuilder('orders'))->max('total');
-$distinct = (new QueryBuilder('users'))->count('email', true);
-```
-
-### Date Range Helpers
-
-```php
-(new QueryBuilder('orders'))->whereCurrentWeek('created_at')->get();
-(new QueryBuilder('orders'))->whereCurrentMonth('created_at')->get();
-(new QueryBuilder('orders'))->whereCurrentYear('created_at')->get();
-(new QueryBuilder('orders'))->whereDateRange('created_at', '2024-01-01', '2024-12-31')->get();
-```
-
-### Subqueries & Nested Where Clauses
-
-```php
-(new QueryBuilder('users'))
-    ->where('active', '=', 1)
-    ->where(function (QueryBuilder $q) {
-        $q->where('role', '=', 'admin')
-          ->orWhere('role', '=', 'manager');
-    })
-    ->get();
-// Produces: WHERE active = ? AND (role = ? OR role = ?)
-```
-
-### MongoDB Support
-
-The `MongoQueryBuilder` mirrors the relational API, but works against MongoDB collections.
+`Mlangeni\Machinjiri\Core\Database\Builders\MongoQueryBuilder` offers a small
+fluent API over a MongoDB collection. It requires a `MongoAdapter` or adapter
+configuration array and the PHP MongoDB libraries.
 
 ```php
 use Mlangeni\Machinjiri\Core\Database\Builders\MongoQueryBuilder;
 
-$config = [
-    'uri'      => 'mongodb://localhost:27017',
-    'database' => 'my_app',
-];
+$query = new MongoQueryBuilder('users', [
+    'host' => '127.0.0.1',
+    'port' => 27017,
+    'database' => 'app',
+]);
 
-$users = (new MongoQueryBuilder('users', $config))
-    ->where('age', '>', 18)
-    ->orderBy('name', 'ASC')
-    ->limit(10)
+$users = $query
+    ->select(['name', 'email'])
+    ->where('active', '=', true)
+    ->orderBy('name')
+    ->limit(20)
     ->get();
+```
 
-// Insert
-(new MongoQueryBuilder('users', $config))->insert([
-    'name' => 'Jane',
-    'email' => 'jane@example.com',
-])->execute();
+The constructor is:
 
-// Update
-(new MongoQueryBuilder('users', $config))
-    ->where('_id', '=', 'abc123')
-    ->update(['name' => 'Janet'])
+```php
+new MongoQueryBuilder(
+    string $collection,
+    MongoAdapter|array|null $adapterOrConfig = null,
+    ?string $database = null
+);
+```
+
+Despite the nullable default in the signature, construction without an adapter
+or config array throws. Available methods include `select`, `where`,
+`orWhere`, `whereIn`, `whereNull`, `orderBy`, `limit`, `offset`, `insert`,
+`update`, `delete`, `get`, `first`, `execute`, `count`, `whereDateRange`,
+`whereCurrentWeek`, `whereCurrentMonth`, `whereCurrentYear`, and
+`getBindings`.
+
+```php
+$created = (new MongoQueryBuilder('users', $mongoConfig))
+    ->insert(['name' => 'Ada', 'active' => true])
     ->execute();
+// ['insertedId' => '...', 'rowCount' => 1]
 
-// Delete
-(new MongoQueryBuilder('users', $config))
+$changed = (new MongoQueryBuilder('users', $mongoConfig))
+    ->where('active', '=', false)
+    ->update(['active' => true])
+    ->execute();
+// matched, modified, and rowCount
+
+$removed = (new MongoQueryBuilder('users', $mongoConfig))
     ->where('active', '=', false)
     ->delete()
     ->execute();
-
-// Count
-$count = (new MongoQueryBuilder('users', $config))->count();
+// deleted and rowCount
 ```
 
-#### Nested MongoDB Conditions
+`update()` updates every document matching the filter, and `delete()` deletes
+every matching document. Add a restrictive filter when changing or deleting
+data. `get()` returns documents as arrays and normalizes MongoDB ObjectIds to
+strings. `first()` applies a limit of one. As with the SQL builder, builder
+state is reset after execution.
 
-```php
-(new MongoQueryBuilder('users', $config))
-    ->where('active', '=', true)
-    ->where(function ($q) {
-        $q->where('role', '=', 'admin')
-          ->orWhere('role', '=', 'manager');
-    })
-    ->get();
-```
+The Mongo builder's supported operators and date handling are limited; inspect
+the filter compiler for advanced MongoDB expressions. It is separate from the
+`DatabaseConnection::executeQuery()` PDO path.
 
-#### Date range helpers work too
+## Schema builder and Blueprint
 
-```php
-(new MongoQueryBuilder('orders', $config))->whereCurrentMonth('created_at')->get();
-```
-
----
-
-## Advanced Usage
-
-### Connection Pooling
-
-```php
-DatabaseConnection::setConfig([
-    'driver' => 'pgsql',
-    // ...
-    'pool' => [
-        'enabled'         => true,
-        'max_connections' => 20,
-        'min_connections' => 2,
-        'idle_timeout'    => 300,
-        'wait_timeout'    => 5,
-        'persistent'      => true,
-    ],
-]);
-```
-
-Under the hood:
-
-- `borrowConnection()` returns an idle connection from the pool or creates one if under `max_connections`.
-- `releaseConnection()` verifies the connection is still alive (via `SELECT 1`) before returning it to the pool.
-- Connections that fail the health check are discarded.
-- A `register_shutdown_function` releases any borrowed connections at end-of-request.
-- The static `$pool` array holds idle connections keyed by `spl_object_hash($pdo)`.
-
-If pooling is disabled, a single simple connection is reused for the lifetime of the request (similar to old behavior).
-
-### Query Caching
-
-`CachedQueryBuilder` decorates `QueryBuilder` and caches terminal results.
-
-```php
-use Mlangeni\Machinjiri\Core\Artisans\Caching\CacheManager;
-use Mlangeni\Machinjiri\Core\Database\Caching\CachedQueryBuilder;
-
-$cache = new CacheManager(/* backend config */);
-
-$users = (new CachedQueryBuilder(new QueryBuilder('users'), $cache))
-    ->where('active', '=', 1)
-    ->withCache(600, ['users'])   // TTL 600s, tag "users"
-    ->get();
-```
-
-#### Cache Control API
-
-| Method | Description |
-|--------|-------------|
-| `withCache(?int $ttl = null, array $tags = [])` | Force caching with optional TTL/tags |
-| `withoutCache()` | Bypass cache for this query |
-| `withStrategy(string $strategy)` | Use a named TTL strategy from `CacheManager` |
-
-#### Cache Invalidation
-
-Write operations (`insert`, `update`, `delete`, `replace`, `truncate`) automatically:
-
-1. Extract affected table names from the SQL.
-2. Clear cache tags for those tables.
-3. Increment the cache invalidation metric.
-
-#### Cache Key Generation
-
-Keys are deterministic:
-
-```
-dbq:<md5(sql)>:<md5(normalized_bindings)>
-```
-
-Array bindings are sorted before hashing so `IN (1,2)` and `IN (2,1)` map to the same key.
-
-#### Stampede Protection
-
-When a miss occurs, `CachedQueryBuilder` uses `CacheManager::remember()` — if supported by your backend, this prevents multiple concurrent clients from regenerating the same expensive query simultaneously.
-
-### Prefetching / Cache Warming
-
-`PrefetchManager` warms the cache before traffic hits it.
-
-```php
-use Mlangeni\Machinjiri\Core\Database\Caching\PrefetchManager;
-
-$prefetch = new PrefetchManager($cache);
-
-// 1. Register named warmers
-$prefetch->registerWarmer('dashboard', function ($cache) {
-    $cache->set('dbq:dashboard', [
-        (new QueryBuilder('stats'))->count(),
-    ], 600);
-});
-$prefetch->warm('dashboard');
-$prefetch->warmAll();
-
-// 2. Warm from a log file
-$prefetch->warmFromLog('/var/log/queries.log', 1000);
-
-// 3. Warm from an array of SQL statements
-$prefetch->warmFromArray([
-    'SELECT * FROM users WHERE active = 1',
-    'SELECT COUNT(*) FROM orders',
-]);
-```
-
-The `warmFromLog` method:
-
-1. Reads the file (up to `$limit` lines).
-2. Extracts SQL from each line (handles prefixed log lines like `[2024-01-01 12:00:00] SELECT ...`).
-3. Normalizes literals to `?` placeholders so the cache key matches a prepared statement.
-4. Executes each unique normalized query and stores the result.
-
-### Custom Grammars
-
-To add dialect-specific behavior, extend `Grammar`:
-
-```php
-use Mlangeni\Machinjiri\Core\Database\Grammars\Grammar;
-
-class OracleGrammar extends Grammar
-{
-    public function compileAutoIncrement(): string { return ''; }
-    public function compileColumnType(string $type, array $parameters = []): string
-    {
-        return match (strtoupper($type)) {
-            'INTEGER' => 'NUMBER(10)',
-            'STRING'  => 'VARCHAR2(' . ($parameters[0] ?? 255) . ')',
-            default   => $type,
-        };
-    }
-}
-```
-
-To make the `QueryBuilder` use a custom grammar, you'll need to override `DatabaseConnection::getGrammar()` or subclass `QueryBuilder` and set `$this->grammar` manually in your constructor.
-
-#### Built-in Grammars
-
-| Grammar | Used for |
-|---------|----------|
-| `MySqlGrammar` | MySQL / MariaDB |
-| `PostgresGrammar` | PostgreSQL (quoted identifiers, `SMALLINT` for `TINYINT`, `REAL` for `FLOAT`, etc.) |
-| `SQLiteGrammar` | SQLite (largely type-affinity based) |
-
----
-
-## Schema Management
-
-### Blueprint API
-
-`Blueprint` is the primary schema-definition API. It wraps `QueryBuilder` and produces DDL.
+`Mlangeni\Machinjiri\Core\Database\Schema\Blueprint` describes table creation
+and alteration using `ColumnBuilder` objects. The simplest entry point is the
+SQL builder helper:
 
 ```php
 use Mlangeni\Machinjiri\Core\Database\Schema\Blueprint;
+use Mlangeni\Machinjiri\Core\Database\Builders\QueryBuilder;
 
-$blueprint = new Blueprint('users', new QueryBuilder('users'));
-
-// Auto-incrementing primary key
-$blueprint->id();
-
-// Columns
-$blueprint->string('name', 100)->notNull();
-$blueprint->string('email', 255)->unique();
-$blueprint->text('bio')->nullable();
-$blueprint->integer('age');
-$blueprint->boolean('active')->default(true);
-$blueprint->decimal('balance', 10, 2)->default(0);
-$blueprint->timestamp('created_at')->default('CURRENT_TIMESTAMP');
-$blueprint->timestamp('updated_at')->nullable();
-
-// Execute
-$blueprint->build();
-```
-
-### Common Column Types
-
-| Method | Description |
-|--------|-------------|
-| `id()` | Auto-incrementing primary key |
-| `uuid()` | UUID primary key |
-| `string($name, $length = 255)` | VARCHAR |
-| `text($name)` | TEXT |
-| `integer($name, $length = 11)` | INTEGER |
-| `tinyInteger($name)` | TINYINT |
-| `bigInteger($name)` | BIGINT (currently mapped to INT) |
-| `unsignedInteger($name)` | UNSIGNED INT |
-| `unsignedBigInteger($name)` | UNSIGNED BIGINT |
-| `boolean($name)` | TINYINT(1) / SMALLINT |
-| `float($name, $precision, $scale)` | FLOAT |
-| `decimal($name, $precision, $scale)` | DECIMAL |
-| `date($name)` | DATE |
-| `dateTime($name)` | DATETIME |
-| `timestamp($name)` | TIMESTAMP |
-| `timestamps()` | Shortcut for `created_at` + `updated_at` |
-| `softDeletes()` | Adds nullable `deleted_at` |
-| `json($name)` | Mapped to TEXT (no JSON-specific grammar yet) |
-| `jsonb($name)` | Mapped to TEXT |
-| `enum($name, $allowed)` | MySQL `ENUM` |
-| `set($name, $allowed)` | MySQL `SET` |
-| `binary($name, $length)` | `VARBINARY` |
-| `point($name)` | `POINT` |
-| `foreignId($name)` | UNSIGNED integer for FKs |
-| `foreignIdFor($name, $relatedTable)` | FK column with constraint |
-| `slug($name = 'slug')` | String + auto-index |
-| `rememberToken()` | Nullable VARCHAR(100) |
-| `ipAddress($name = 'ip_address')` | VARCHAR(45) |
-| `morphs($name, $nullable)` | `*_type` + `*_id` polymorphic columns |
-
-### ColumnBuilder Modifiers
-
-Every type method returns a `ColumnBuilder` with a chainable API:
-
-```php
-$blueprint->string('email', 255)
-    ->unique()
-    ->notNull()
-    ->comment('Primary contact email');
-```
-
-| Modifier | Effect |
-|----------|--------|
-| `nullable()` | Adds `NULL` |
-| `notNull()` | Adds `NOT NULL` |
-| `default($value)` | `DEFAULT` clause (special-cases `CURRENT_TIMESTAMP`) |
-| `unique()` | Adds `UNIQUE` |
-| `unsigned()` | Adds `UNSIGNED` (MySQL) |
-| `primaryKey()` | Adds `PRIMARY KEY` |
-| `comment($text)` | MySQL `COMMENT '...'` |
-| `autoIncrement()` | Uses grammar-specific auto-increment token |
-| `reference($table, $column)` | `REFERENCES table(column)` |
-| `foreignKey($refTable, $on = 'id', $onDelete = 'RESTRICT', $onUpdate = 'RESTRICT')` | Full FK clause |
-
-### Indexes and Constraints
-
-```php
-$blueprint->unique(['email']);
-$blueprint->index(['last_name', 'first_name']);
-$blueprint->fullText(['bio']);
-$blueprint->spatialIndex(['location']);
-
-$blueprint->foreign('user_id', 'fk_orders_user', 'id', 'users', 'CASCADE', 'CASCADE');
-```
-
-### ALTER TABLE with Blueprint
-
-```php
-$blueprint = new Blueprint('users', new QueryBuilder('users'));
-$blueprint->setAction('alter');
-
-$blueprint->string('phone', 20)->nullable();
-$blueprint->dropColumn('legacy_field');
-$blueprint->build();
-```
-
-### DROP TABLE
-
-```php
-$blueprint = new Blueprint('old_table', new QueryBuilder('old_table'));
-$blueprint->setAction('drop');
-$blueprint->build();
-```
-
-### Using the QueryBuilder DDL Helpers
-
-`QueryBuilder` also exposes direct DDL shortcuts:
-
-```php
-$query = new QueryBuilder('');
-$query->createTable('logs', [
-    'id'   => 'INTEGER PRIMARY KEY AUTOINCREMENT',
-    'msg'  => 'TEXT NOT NULL',
-])->execute();
-```
-
-Or via `Blueprint` helper:
-
-```php
-$query->createTableWithBlueprint('posts', function (Blueprint $b) {
-    $b->id();
-    $b->string('title');
-    $b->text('body');
-    $b->timestamps();
+$schema = new QueryBuilder();
+$schema->createTableWithBlueprint('users', function (Blueprint $table): void {
+    $table->id();
+    $table->string('name', 120)->notNull();
+    $table->string('email')->notNull()->unique();
+    $table->timestamps();
 });
 ```
 
----
+The helper creates the blueprint, calls the closure, then calls `build()` to
+execute the operation. For direct use, a blueprint needs a query builder:
+
+```php
+$query = new QueryBuilder();
+$table = new Blueprint('users', $query);
+$table->id();
+$table->string('name')->notNull();
+$table->build();
+```
+
+### Creating, altering, and dropping
+
+```php
+$schema->alterTableWithBlueprint('users', function (Blueprint $table): void {
+    $table->string('nickname')->nullable();
+    $table->dropColumn('legacy_name');
+});
+```
+
+To drop a table:
+
+```php
+$table = new Blueprint('temporary_records', $schema);
+$table->setAction('drop')->build();
+```
+
+Blueprint exposes table options and operations including:
+
+- Table options: `ifNotExists()`, `temporary()`, `comment()`, `engine()`,
+  `charset()`, `collation()`, `autoIncrement()`.
+- Key and index definitions: `primary()`, `unique()`, `index()`, `fullText()`,
+  `spatialIndex()`, `foreign()`.
+- Alter operations: `dropColumn()`, `renameColumn()`, `dropPrimary()`,
+  `dropUnique()`, `dropIndex()`, `dropForeign()`, `dropTimestamps()`,
+  `dropSoftDeletes()`.
+- Convenience columns: `timestamps()`, `softDeletes()`, `auditColumns()`,
+  `slug()`, `morphs()`, `rememberToken()`, `ipAddress()`, `userAgent()`,
+  `currencyAmount()`, and `percentage()`.
+- `getQuery()`, `getTable()`, `hasTimestamps()`, and `hasSoftDeletes()` expose
+  blueprint metadata.
+
+Column methods return a `ColumnBuilder`, so chain modifiers on the column
+definition before `build()`.
+
+### Blueprint column types
+
+The implemented column helpers include:
+
+| Helper | Notes |
+| --- | --- |
+| `id($name = 'id')` | Auto-increment primary key |
+| `uuid($name = 'uuid')` | String primary key (36 characters) |
+| `string($name, $length = 255)` | Variable-length string |
+| `text($name)`, `longText($name)` | Text; `longText` currently maps to text |
+| `integer($name, $length = 11)` | Integer; the length argument is currently not applied by Blueprint |
+| `tinyInteger($name)`, `bigInteger($name)` | Currently use the integer helper |
+| `unsignedInteger($name)`, `unsignedBigInteger($name)` | Integer with `UNSIGNED` modifier |
+| `foreignId($name)`, `foreignIdFor($name, $relatedTable)` | Unsigned integer foreign identifier |
+| `boolean($name)` | Small integer representation |
+| `float($name, $precision = 8, $scale = 2)` | Floating-point column |
+| `decimal($name, $precision = 10, $scale = 2)` | Fixed-precision numeric column |
+| `date($name)`, `dateTime($name)`, `timestamp($name)` | Date/time types |
+| `timestampTz($name)` | Currently delegates to `timestamp()` |
+| `json($name)`, `jsonb($name)` | Currently map to text |
+
+Additional public helpers `enum()`, `set()`, `binary()`, and `point()` are
+present but should be treated as experimental: the current implementation
+constructs `ColumnBuilder` through an incorrect namespace, and their driver
+support is not portable.
+
+### Constraints and indexes
+
+```php
+$schema->createTableWithBlueprint('posts', function (Blueprint $table): void {
+    $table->id();
+    $table->foreignId('user_id');
+    $table->string('slug')->notNull();
+
+    $table->unique('slug');
+    $table->index(['user_id', 'created_at'], 'posts_user_created_idx');
+    $table->foreign(
+        'user_id',
+        name: 'posts_user_id_fk',
+        references: 'id',
+        on: 'users',
+        onDelete: 'CASCADE'
+    );
+});
+```
+
+`foreignIdFor($name, $relatedTable)` creates an integer column and records a
+foreign-key reference to `id` on the related table. `foreign()` supports an
+explicit constraint name, referenced column/table, and delete/update actions.
+Automatic naming and actual constraint syntax depend on the implementation
+and database dialect; test migrations against the target database.
+
+### Important schema limitations
+
+- The current `buildAlterTable()` executes added and dropped columns, but
+  modified columns, rename operations, key/index changes, and foreign-key
+  changes are not emitted as separate statements.
+- `ifNotExists()`, `temporary()`, and `comment()` are stored by the blueprint
+  but are not applied by the current create-table execution path. The current
+  grammar already generates `CREATE TABLE IF NOT EXISTS`.
+- `dropIfExists` is supported as an internal action but handles failure by
+  catching exceptions. The helper is not a robust substitute for a
+  dialect-aware `DROP TABLE IF EXISTS`.
+- Table and column identifiers, index definitions, comments, and several
+  constraint values are interpolated into SQL. Only use trusted schema
+  definitions, never request data.
+
+## Column definitions
+
+`Mlangeni\Machinjiri\Core\Database\Builders\ColumnBuilder` is returned by
+Blueprint column methods and the query builder's column helpers. Modifiers
+include:
+
+```php
+$table->string('email')->notNull()->unique();
+$table->string('display_name')->nullable()->default('Anonymous');
+$table->integer('account_id')->unsigned()->reference('accounts', 'id');
+$table->id()->autoIncrement()->primaryKey();
+```
+
+Available modifiers are `nullable()`, `notNull()`, `default($value)`,
+`unique()`, `unsigned()`, `primaryKey()`, `autoIncrement()`,
+`reference($table, $column)`, `foreignKey($references, $on = 'id',
+$onDelete = 'RESTRICT', $onUpdate = 'RESTRICT')`, and `comment($text)`.
+String defaults are quoted directly; do not pass untrusted values. The special
+string `CURRENT_TIMESTAMP` is emitted as an SQL expression.
+
+QueryBuilder also exposes individual column helpers (`id`, `text`, `boolean`,
+`float`, `decimal`, `date`, `dateTime`, `timestamp`, `foreignId`, `integer`,
+and `string`) for manually assembled column definitions. For complete table
+operations, prefer Blueprint.
 
 ## Migrations
 
-### Creating a Migration
+The migration subsystem consists of `MigrationCreator` and
+`MigrationHandler`, registered by `DatabaseServiceProvider` as
+`db.migration.creator` and `db.migration.handler`. Migration files live under
+`database/migrations/`; the directory must exist.
+
+Create a migration through the registered creator. The migration name becomes
+the table name passed to the Blueprint, so use the table name (for example
+`users`) rather than a descriptive prefix such as `create_users`:
 
 ```php
-use Mlangeni\Machinjiri\Core\Database\Migrations\MigrationCreator;
-
-$creator = new MigrationCreator($container);
-$path = $creator->create('create_posts_table');
-// → database/migrations/2024_01_15_120000_create_posts_table.php
+$creator = $app->resolve('db.migration.creator');
+$path = $creator->create('users', true);
 ```
 
-Generated file:
+The optional second argument requests a Blueprint-style stub. A generated
+migration has `up(Blueprint $blueprint)` and `down(Blueprint $blueprint)`:
 
 ```php
-<?php
 use Mlangeni\Machinjiri\Core\Database\Schema\Blueprint;
 
-class CreatePostsTable
+class Users
 {
     public function up(Blueprint $blueprint): void
     {
         $blueprint->id();
-        $blueprint->string('title');
+        $blueprint->string('name')->notNull();
+        $blueprint->string('email')->notNull()->unique();
+        $blueprint->timestamps();
         $blueprint->build();
     }
 
@@ -741,67 +1321,120 @@ class CreatePostsTable
 }
 ```
 
-### Running Migrations
+The handler uses sorted PHP migration filenames, records applied filenames and
+batch numbers in a `migrations` table, and offers:
 
 ```php
-use Mlangeni\Machinjiri\Core\Database\Migrations\MigrationHandler;
-
-$handler = new MigrationHandler($container);
-$handler->migrate();     // runs all pending migrations
-$handler->rollback();    // rolls back the most recent batch
+$handler = $app->resolve('db.migration.handler');
+$handler->migrate();       // apply pending files
+$ran = $handler->getRanMigrations();
+$all = $handler->getRanMigrations(true); // include batch/metadata columns
+$handler->rollback();      // reverse the latest batch
+$handler->migrateFiles($files); // explicitly run the given filenames
 ```
 
-`MigrationHandler` tracks executed migrations in a `migrations` table automatically.
+`rollback()` reverses the most recent batch, in descending filename order.
+`migrateFiles()` runs the supplied files without checking whether each was
+already recorded; use it carefully. Migration execution is not wrapped in an
+automatic transaction, so each migration should be designed to recover from
+partial failure.
 
-### Migration File Naming
+`MigrationCreator` also has `getMigrationFiles()`, `getFileName($filename)`,
+and `removeMigration($name)`. `removeMigration()` deletes a file; keep generated
+migrations in source control and use this operation only when intentionally
+removing a migration file.
 
-Files are timestamped: `YYYY_MM_DD_HHMMSS_migration_name.php`. The class name is derived by dropping the first 4 underscore-delimited parts (the timestamp) and camel-casing the rest.
+> [!WARNING]
+> The current migration filename-to-class mapping expects a timestamp prefix
+> with four underscore-separated parts, followed by the name. Keep the
+> generated filename convention. Schema operations have the Blueprint
+> limitations noted above, and migrations should be verified on each supported
+> database driver.
 
-### Custom Migrations (without Blueprint)
+## Query caching and prefetch
 
-You can write raw SQL in a migration:
+The database directory includes `CachedQueryBuilder` and `PrefetchManager`.
+Both integrate with the framework's `CacheManager`; they are distinct:
+
+- `CachedQueryBuilder` decorates a SQL `QueryBuilder` and is intended to cache
+  terminal read results, use a configurable TTL and tags, consult cache
+  strategies, record cache metrics, and invalidate table tags after writes.
+- `PrefetchManager` manages named warmers and can execute query lists or
+  normalized SQL extracted from a log.
+
+### CachedQueryBuilder
+
+The decorator takes an existing builder and a cache manager:
 
 ```php
-public function up(): void
-{
-    DatabaseConnection::executeQuery('CREATE INDEX idx_users_email ON users(email)');
-}
+use Mlangeni\Machinjiri\Core\Database\Builders\QueryBuilder;
+use Mlangeni\Machinjiri\Core\Database\Caching\CachedQueryBuilder;
+
+$cached = new CachedQueryBuilder(
+    QueryBuilder::builder('users'),
+    $cacheManager
+);
+
+$users = $cached
+    ->withCache(300, ['users'])
+    ->where('active', '=', true)
+    ->orderBy('name')
+    ->get();
 ```
 
-> If your migration class does not accept a `Blueprint` in `up()`/`down()`, you'll need to adjust your `MigrationHandler` usage or ensure your migration accepts the argument.
+Cache controls are `withCache(?int $ttl = null, array $tags = [])`,
+`withoutCache()`, and `withStrategy(string $strategy)`. `getBuilder()` returns
+the wrapped query builder. The wrapper's dynamic method forwarding is intended
+to cache `get`, `first`, `count`, `sum`, `avg`, `min`, and `max`.
 
----
+> [!WARNING]
+> The cache decorator is not currently a reliable drop-in for all builder
+> operations. Its write invalidation path calls `toSql()`, which is not
+> implemented by the SQL `QueryBuilder`; its declared write methods also
+> include operations the builder does not provide. Read-cache integration
+> relies on cache tagging and `remember()` behavior from the configured
+> `CacheManager`. Verify these APIs and hit/miss behavior with your selected
+> cache backend, and do not use the decorator for writes until the invalidation
+> path is fixed.
+
+### PrefetchManager and application boot
+
+The database service provider checks `DB_PREFETCH` during boot. When enabled,
+it loads `database/cache-prefetch-db.php`, expects that file to return an array
+of callbacks, and invokes each callback with a `PrefetchManager`. A
+`CacheManager` must be registered in the application.
+
+```php
+use Mlangeni\Machinjiri\Core\Database\Caching\PrefetchManager;
+
+return [
+    'users' => static function (PrefetchManager $manager): void {
+        $manager->registerWarmer('active-users', static function ($cache): void {
+            // Put application-specific, safe cache-warming logic here.
+        });
+
+        $manager->warm('active-users');
+    },
+];
+```
+
+`PrefetchManager` provides `registerWarmer($name, $callback)`, `warm($name)`,
+`warmAll()`, `warmFromLog($logFile, $limit = 1000, $queryExecutor = null)`,
+and `warmFromArray($queries, $queryExecutor = null)`. Pass an explicit
+`queryExecutor` to the latter two methods; their default references
+`DatabaseConnection\DB::select()`, which is not the documented
+`DatabaseConnection` API.
+
+Use only a trusted query list or a read-only SELECT log for prefetch. Log
+parsing is heuristic, and the log helper recognizes INSERT, UPDATE, and DELETE
+as well as SELECT; it can execute write statements if supplied such input.
+Query normalization is not a parameterization or SQL-safety mechanism. The
+prefetch utilities currently cache under `dbq:` keys for one hour.
 
 ## Seeders
 
-### Creating a Seeder
-
-```php
-use Mlangeni\Machinjiri\Core\Database\Seeder\SeederManager;
-
-$manager = new SeederManager($container);
-$manager->make('UsersSeeder');
-// → database/seeders/2024_01_15_120000_users_seeder.php
-```
-
-Generated file:
-
-```php
-<?php
-namespace Mlangeni\Machinjiri\Database\Seeders;
-
-use Mlangeni\Machinjiri\Core\Database\Seeder\Seeder;
-
-class UsersSeeder extends Seeder
-{
-    public function run(): void
-    {
-        // Insert seed data here
-    }
-}
-```
-
-### Writing a Seeder
+Seeders are PHP classes extending
+`Mlangeni\Machinjiri\Core\Database\Seeder\Seeder`. Implement `run()`:
 
 ```php
 namespace Mlangeni\Machinjiri\Database\Seeders;
@@ -812,442 +1445,126 @@ class UsersSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->table('users')->insert([
-            'name' => 'Admin',
-            'email' => 'admin@example.com',
-        ])->execute();
-
-        // Call another seeder
-        $this->call(PostsSeeder::class);
-
-        // Run within a transaction
-        $this->seedWithTransaction(function () {
-            $this->table('roles')->insert(['name' => 'admin'])->execute();
-        });
-
-        // Count records
-        $count = $this->count('users');
+        $this->table('users')
+            ->insert([
+                'name' => 'Ada Lovelace',
+                'email' => 'ada@example.com',
+            ])
+            ->execute();
     }
 }
 ```
 
-`Seeder` provides:
+Seeder helpers include:
 
-- `table($name)` — returns a `QueryBuilder` for that table
-- `query($sql)` — run raw SQL
-- `call($seeders)` — run child seeders
-- `seedWithTransaction($callback)` — wrap in BEGIN/COMMIT/ROLLBACK
-- `count($table)` — count rows
-- `disableForeignKeyConstraints()` / `enableForeignKeyConstraints()`
-- `Mlangeni\Machinjiri\Database\Seeders\...` as the default namespace with a fallback to `Database\Seeders\...`
+- `$this->table($name)` returns an SQL `QueryBuilder`.
+- `$this->query($sql)` executes raw SQL with no parameter argument.
+- `$this->call($seederOrArray)` invokes other seeder classes.
+- `$this->count($table)` counts records.
+- `$this->seedWithTransaction($callback)` runs a callback in a transaction.
+- `$this->disableForeignKeyConstraints()` and
+  `$this->enableForeignKeyConstraints()` provide MySQL and SQLite toggles.
 
-### Running Seeders
+`SeederManager` supports creating files with `make($name, $overwrite = false)`,
+running a seeder with `run($name)`, running the directory with `runAll()`,
+running all seeders transactionally with `runAllInTransaction()`, refreshing
+selected tables and seeders with `refresh($tables, $seeders)`, listing files
+with `list()`, bulk creation with `makeMultiple()`, and run statistics with
+`getStatistics()`. Seeders are located under `database/seeders/`.
 
-```php
-$manager->run('users_seeder.php');          // single seeder
-$manager->runAll();                         // all seeders
-$manager->runAllInTransaction();            // all seeders in a transaction
-$manager->refresh();                        // truncate + re-seed everything
-$manager->list();                           // list available seeders
-```
+> [!WARNING]
+> Seeder generation, filename parsing, class-name resolution, and transaction
+> failure handling have implementation limitations. Confirm the generated
+> class can be loaded and run in the target application before relying on
+> manager automation. `refresh()` truncates or deletes data and should only be
+> used against an intentional development/test database.
 
----
+## Factories and sample data
 
-## Factories
+Two factory styles exist:
 
-### Setting up a Factory
+1. `Database\Factory\Factory` stores static Faker definitions, states, and
+   callbacks for array-shaped records.
+2. `Database\Factory\FactoryManager` generates factory files in
+   `database/factories/` and runs classes implementing the factory contract.
 
-Factories work on top of the standalone `Factory` class. In addition, `FactoryManager` gives you file-generation + running from the filesystem.
+The static style:
 
 ```php
 use Mlangeni\Machinjiri\Core\Database\Factory\Factory;
 
-Factory::define('User', function ($faker) {
+Factory::define('User', static function ($faker): array {
     return [
-        'name'     => $faker->name,
-        'email'    => $faker->unique()->safeEmail,
-        'password' => password_hash('password', PASSWORD_DEFAULT),
+        'name' => $faker->name(),
+        'email' => $faker->unique()->safeEmail(),
     ];
 });
-```
 
-### Creating Records
-
-```php
-use Mlangeni\Machinjiri\Core\Database\Factory\Factory;
-
-// Persist one record
-$user = Factory::make('User', [], true);
-
-// Persist many
-$users = Factory::create('User', 10);
-
-// With attribute overrides
-$admins = Factory::create('User', 3, ['role' => 'admin']);
-
-// Without persisting
-$blueprints = Factory::make('User', [], false);
-```
-
-### Using `ModelFactory`
-
-```php
-$users = Factory::factoryForModel('User')
+$unsaved = Factory::make('User');
+$manyUnsaved = Factory::factoryForModel('User')
     ->count(5)
-    ->state('admin')
-    ->attributes(['active' => 1])
-    ->create();
+    ->attributes(['active' => true])
+    ->make();
 ```
 
-### Using `FactoryManager` (File-Based)
+Definitions receive a Faker generator. Static factory APIs include `faker()`,
+`define()`, `state()`, `afterMaking()`, `afterCreating()`,
+`factoryForModel()`, `make()`, `create()`, `raw()`, and `rawMany()`.
+`ModelFactory` provides `count()`, `attributes()`, `state()`, `make()`, and
+`create()`.
+
+To use the file-based manager, resolve it from the application:
 
 ```php
-use Mlangeni\Machinjiri\Core\Database\Factory\FactoryManager;
-
-$manager = new FactoryManager($container);
-
-// Generate a factory file at database/factories/users_factory.php
-$manager->make('User');
-
-// Run the factory N times, inserting records
-$result = $manager->run('User', 10);
-
-// Generate data without persisting
-$fakes = $manager->fake('User', 10);
-
-// Run many factories at once
-$manager->runMultiple([
-    'User'  => ['count' => 10],
-    'Post'  => ['count' => 50, 'attributes' => ['published' => true]],
-]);
-
-// List available factory files
-$manager->list();
+$factories = $app->resolve('db.factory.manager');
+$file = $factories->make('User');
+$fakeRows = $factories->fake('User', 5);
+$result = $factories->run('User', 5);
 ```
 
-### Raw Seeding
-
-```php
-Factory::raw('users', ['name' => 'X', 'email' => 'x@example.com']);
-Factory::rawMany('users', [
-    ['name' => 'A', 'email' => 'a@example.com'],
-    ['name' => 'B', 'email' => 'b@example.com'],
-]);
-```
-
-### Pre-Built Common Factories
-
-`FactoryBuilder::defineCommonFactories()` provides default definitions for `User`, `Post`, and `Category`. `FactoryBuilder::seedCommonData()` populates a starter dataset:
-
-```php
-use Mlangeni\Machinjiri\Core\Database\Factory\FactoryBuilder;
-
-FactoryBuilder::defineCommonFactories();
-FactoryBuilder::defineCommonStates();
-$seeded = FactoryBuilder::seedCommonData([
-    'users' => 20,
-    'posts' => 100,
-    'categories' => 10,
-]);
-```
-
----
-
-## Driver-Specific Notes
-
-### MySQL
-
-- Grammar: `MySqlGrammar`
-- `AUTO_INCREMENT` is used for auto-increment columns.
-- `TIMESTAMP` and `DATETIME` both compile as their own types.
-- `TINYINT(1)` for booleans.
-- `UNSIGNED` is supported via `ColumnBuilder::unsigned()`.
-
-### PostgreSQL
-
-- Grammar: `PostgresGrammar`
-- Identifiers are wrapped in double quotes.
-- `TINYINT` is compiled to `SMALLINT`.
-- `FLOAT` is compiled to `REAL`.
-- `DATETIME` is compiled to `TIMESTAMP`.
-- `AUTO_INCREMENT` is not emitted; use `SERIAL` / `BIGSERIAL` via a custom type if needed.
-- `TRUNCATE ... RESTART IDENTITY CASCADE` is used by `SeederManager::truncateTable`.
-
-### SQLite
-
-- Grammar: `SQLiteGrammar`
-- Type affinity is used: `INTEGER` for `INT`/`TINYINT`/`BOOLEAN`, `TEXT` for `DATE`/`DATETIME`/`TIMESTAMP`, `REAL` for `FLOAT`/`DECIMAL`.
-- `AUTOINCREMENT` (used with `INTEGER PRIMARY KEY`).
-- The grammar ignores table options.
-
-### MongoDB
-
-- Uses a separate `MongoQueryBuilder` and `MongoAdapter`.
-- Connection is managed as a singleton by `DatabaseConnection::getInstance()` when `driver` is `mongodb`.
-- Filter/sort/projection options are compiled using MongoDB's native operators (`$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex`, `$in`, `$and`, `$or`, `$exists`).
-- `_id` is automatically stringified on read.
-- `like` is translated to `$regex`.
-
----
-
-## Best Practices
-
-1. **Configure once per process.** Call `setConfig()` once, ideally in a bootstrap file.
-2. **Use `withConnection()` for borrowed work.** For long-running processes, use `withConnection()` so your connection is always released back to the pool, even on exceptions.
-3. **Use transactions for multi-step writes.** Call `beginTransaction()`/`commit()`/`rollback()` explicitly.
-4. **Always bind values.** Never interpolate user input into SQL; `where(..., '=', $value)` and `executeQuery($sql, $params)` bind automatically.
-5. **Reuse builder instances or create fresh ones.** Builder instances reset their state after `execute()`/`get()`, so they're safe to chain.
-6. **Keep cache TTLs aligned to write frequency.** Use `withCache(60, ['table'])` for hot data, longer for reference tables.
-7. **Tag your caches.** The automatic table-name extraction only catches tables referenced in the SQL. Add custom tags for joins from related models or computed aggregates.
-8. **Health-check pooled connections.** The pool does this automatically via `SELECT 1`, but make sure your `idle_timeout` is shorter than your database server's `wait_timeout`.
-9. **Use `Blueprint` over string DDL.** It's safer across dialects and lets you switch drivers without rewriting schema code.
-10. **Register migrations/seeders/factories in source control.** They're the schema/data contract for your application.
-
----
-
-## Troubleshooting
-
-### `Database configuration not set. Call setConfig() first.`
-
-Call `DatabaseConnection::setConfig([...])` before any query. This is typically a bootstrap issue.
-
-### `Missing required configuration: host`
-
-For MySQL/Postgres, the driver requires `host`, `database`, `username`. Provide all three (plus `password` if your user has one).
-
-### `No free connection available after X seconds`
-
-Your pool is exhausted. Options:
-
-- Increase `max_connections`.
-- Reduce query duration.
-- Ensure every `borrowConnection()` has a matching `releaseConnection()` (use `withConnection()`).
-- Check for long-running transactions holding connections.
-
-### `No active transaction to commit/rollback.`
-
-You called `commit()` or `rollback()` without a matching `beginTransaction()`. Wrap in try/finally.
-
-### `Cannot unserialize a singleton.`
-
-`DatabaseConnection` blocks `unserialize()` by design. Don't serialize connection objects.
-
-### MongoDB: `A MongoAdapter instance or config array is required.`
-
-Pass either an existing `MongoAdapter` instance or a config array to `MongoQueryBuilder`. Alternatively, configure the driver as `mongodb` and call `DatabaseConnection::getInstance()` to get the singleton `MongoDB\Client`.
-
-### `Migrations directory does not exist`
-
-Create `database/migrations/` (or configure `Container::getRootPath()` correctly). The `MigrationCreator` expects the directory to exist.
-
-### `Seeder class '...' not found in file.`
-
-Verify:
-
-- The generated file lives in `database/seeders/`.
-- The class name in the file matches the filename convention: `2024_..._users_seeder.php` → `UsersSeeder`.
-- If you use the fallback `Database\Seeders\...` namespace, ensure PSR-4 autoloading is configured for it.
-
-### Query results look "wrong" for `IN` order
-
-The cache key sorts `IN` arrays before hashing. So `IN (1,2,3)` and `IN (3,2,1)` share a cache entry. Result order is determined by the database, not the builder. Use `orderBy()` if order matters.
-
-### Factories throw `Faker library is required`
-
-Install `fakerphp/faker`:
-
-```bash
-composer require fakerphp/faker --dev
-```
-
----
-
-## API Reference
-
-### `DatabaseConnection`
-
-| Method | Description |
-|--------|-------------|
-| `setConfig(array $config)` | Configure the driver, credentials, and pool |
-| `setPath(string $path)` | Set SQLite path |
-| `getInstance()` | Get a `PDO` or `MongoDB\Client` |
-| `withConnection(callable $cb)` | Borrow a connection, run callback, release it |
-| `executeQuery(string $sql, array $params)` | Prepare/execute/bind |
-| `beginTransaction()` / `commit()` / `rollback()` | Transaction lifecycle |
-| `getDriver()` | Current driver string |
-| `getGrammar()` | Current `Grammar` instance |
-| `releaseConnection(PDO $conn)` | Return a borrowed connection to the pool |
-| `shutdown()` | Release all borrowed connections (auto-registered) |
-
-### `QueryBuilder`
-
-| Method | Returns |
-|--------|---------|
-| `select(array $columns)` | `QueryBuilder` |
-| `distinct()` | `QueryBuilder` |
-| `join/leftJoin(...)` | `QueryBuilder` |
-| `where/orWhere($col, $op, $val)` | `QueryBuilder` |
-| `whereIn/whereNull(...)` | `QueryBuilder` |
-| `orderBy($col, $dir)` | `QueryBuilder` |
-| `limit($n)` / `offset($n)` | `QueryBuilder` |
-| `groupBy($col)` | `QueryBuilder` |
-| `insert/update/delete()` | `QueryBuilder` |
-| `get()` | `array` |
-| `first()` | `?array` |
-| `count/sum/avg/min/max(...)` | scalar |
-| `whereCurrentWeek/Month/Year(...)` | `QueryBuilder` |
-| `whereDateRange($col, $start, $end)` | `QueryBuilder` |
-| `compileSelect()` | SQL string |
-| `getBindings()` | `array` |
-| `getGrammar()` | `Grammar` |
-| Column helpers: `id/string/integer/float/decimal/date/dateTime/timestamp/foreignId/boolean/text` | `ColumnBuilder` |
-
-### `MongoQueryBuilder`
-
-Mirrors `QueryBuilder` but for MongoDB. `get()`/`first()` return arrays; `insert/update/delete` return operation summaries (`insertedId`, `matched`, `modified`, `deleted`).
-
-### `Blueprint`
-
-| Category | Methods |
-|----------|---------|
-| Table options | `setAction`, `ifNotExists`, `temporary`, `comment`, `engine`, `charset`, `collation`, `autoIncrement` |
-| Columns | `id`, `uuid`, `string`, `text`, `integer`, `tinyInteger`, `bigInteger`, `unsignedInteger`, `unsignedBigInteger`, `boolean`, `float`, `decimal`, `date`, `dateTime`, `timestamp`, `json`, `jsonb`, `enum`, `set`, `binary`, `point` |
-| Relationships | `foreignId`, `foreignIdFor`, `foreign` |
-| Constraints | `primary`, `unique`, `index`, `fullText`, `spatialIndex` |
-| Timestamps | `timestamps`, `softDeletes`, `dropTimestamps`, `dropSoftDeletes` |
-| Alterations | `dropColumn`, `renameColumn`, `dropPrimary`, `dropUnique`, `dropIndex`, `dropForeign` |
-| Helpers | `slug`, `morphs`, `rememberToken`, `ipAddress`, `currencyAmount`, `percentage`, `auditColumns` |
-| Execute | `build()` |
-
-### `ColumnBuilder`
-
-| Method | Effect |
-|--------|--------|
-| `nullable()` | `NULL` |
-| `notNull()` | `NOT NULL` |
-| `default($value)` | `DEFAULT ...` |
-| `unique()` | `UNIQUE` |
-| `unsigned()` | `UNSIGNED` |
-| `primaryKey()` | `PRIMARY KEY` |
-| `comment($text)` | `COMMENT '...'` |
-| `autoIncrement()` | Grammar-specific auto-increment |
-| `reference($table, $column)` | `REFERENCES ...` |
-| `foreignKey(...)` | FK with `ON DELETE`/`ON UPDATE` |
-| `__toString()` | Serialized SQL fragment |
-
-### `MigrationHandler`
-
-| Method | Description |
-|--------|-------------|
-| `migrate()` | Run pending migrations |
-| `rollback()` | Rollback latest batch |
-| `migrateFiles(array $files)` | Run specific migrations |
-| `getRanMigrations(bool $all = false)` | Query migration record |
-| `getMigrationFiles()` | List migration files |
-| `getMigrationClassName($file)` | Derive PHP class from filename |
-
-### `SeederManager`
-
-| Method | Description |
-|--------|-------------|
-| `make($name, $overwrite = false)` | Generate a seeder file |
-| `makeMultiple(array $names, $overwrite = false)` | Generate many |
-| `run($name)` | Run one seeder |
-| `runAll()` | Run all seeders |
-| `runAllInTransaction()` | Run all seeders in a transaction |
-| `refresh(array $tables = [], array $seeders = [])` | Truncate + reseed |
-| `list()` | List available seeders |
-| `getStatistics()` | Internal run statistics |
-| `registerAutoload()` | Register a PSR-4-style autoloader |
-
-### `Factory` / `ModelFactory` / `FactoryManager`
-
-| Method | Description |
-|--------|-------------|
-| `Factory::define($model, callable)` | Register a model definition |
-| `Factory::state($model, $name, callable)` | Register a state |
-| `Factory::make($model, $attrs, $persist)` | Build one (optionally persist) |
-| `Factory::create($model, $count, $attrs)` | Build many (persist) |
-| `Factory::raw($table, $data)` | Insert raw attributes |
-| `Factory::factoryForModel($model)` | Fluent `ModelFactory` |
-| `ModelFactory::count($n)` | Set count |
-| `ModelFactory::state($name)` | Apply a state |
-| `ModelFactory::attributes($attrs)` | Override attributes |
-| `ModelFactory::create()` / `make()` | Build (and persist) |
-| `FactoryManager::make($model)` | Generate a factory file |
-| `FactoryManager::run($model, $count, $attrs)` | Persist fake data |
-| `FactoryManager::fake($model, $count)` | Generate without persisting |
-
-### `Grammar` Interface
-
-| Method | Description |
-|--------|-------------|
-| `compileAutoIncrement()` | Auto-increment token |
-| `compileColumnType($type, $params)` | Column type compilation |
-| `wrapTable($table)` | Identifier quoting for tables |
-| `wrapColumn($column)` | Identifier quoting for columns |
-| `compileCreateTable($table, $columns, $options)` | `CREATE TABLE` SQL |
-| `compileAlterTable(...)` | `ALTER TABLE` SQL |
-| `compileDropTable($table)` | `DROP TABLE` SQL |
-| `compileTruncateTable($table)` | `TRUNCATE TABLE` SQL |
-
----
-
-## Appendix: End-to-End Example
-
-```php
-<?php
-require __DIR__ . '/vendor/autoload.php';
-
-use Mlangeni\Machinjiri\Core\Database\DatabaseConnection;
-use Mlangeni\Machinjiri\Core\Database\Builders\QueryBuilder;
-use Mlangeni\Machinjiri\Core\Database\Schema\Blueprint;
-use Mlangeni\Machinjiri\Core\Database\Factory\Factory;
-
-// --- 1. Connect ---
-DatabaseConnection::setConfig([
-    'driver'   => 'sqlite',
-    'pool'     => ['enabled' => false],
-]);
-DatabaseConnection::setPath(__DIR__ . '/app.sqlite');
-
-// --- 2. Schema ---
-$blueprint = new Blueprint('users', new QueryBuilder('users'));
-$blueprint->id();
-$blueprint->string('name')->notNull();
-$blueprint->string('email')->unique()->notNull();
-$blueprint->boolean('active')->default(true);
-$blueprint->timestamps();
-$blueprint->build();
-
-// --- 3. Seed a bit of data ---
-Factory::define('User', function ($faker) {
-    return [
-        'name'  => $faker->name,
-        'email' => $faker->unique()->safeEmail,
-        'active' => true,
-    ];
-});
-Factory::create('User', 5);
-
-// --- 4. Query ---
-$active = (new QueryBuilder('users'))
-    ->select(['id', 'name', 'email'])
-    ->where('active', '=', 1)
-    ->orderBy('name')
-    ->get();
-
-foreach ($active as $user) {
-    echo $user['id'] . ' — ' . $user['name'] . PHP_EOL;
-}
-
-// --- 5. Transaction ---
-try {
-    DatabaseConnection::beginTransaction();
-    (new QueryBuilder('users'))->where('id', '=', 1)->update(['name' => 'Updated'])->execute();
-    DatabaseConnection::commit();
-} catch (\Throwable $e) {
-    DatabaseConnection::rollback();
-    throw $e;
-}
-```
+Generated factory classes define `definition(): array` and may provide
+`getTableName()` or `migration()` methods. `FactoryManager` also supports
+`makeMultiple()`, `runMultiple()`, `migrate()`, `list()`, `getStatistics()`,
+`getFaker()`, and `registerAutoload()`.
+
+The manager requires FakerPHP. Add it as an application dependency before
+using factory features; it is not guaranteed by the framework's database
+connection support alone.
+
+> [!WARNING]
+> The static `Factory::create()` persistence path currently attempts a second
+> execution to obtain the inserted ID after the insert has already reset the
+> query builder. Do not rely on its returned ID. The file-based manager has
+> separate behavior and should also be tested with your database. Factory
+> definitions must match the target table schema.
+
+`FactoryBuilder::defineCommonFactories()`,
+`FactoryBuilder::defineCommonStates()`, and
+`FactoryBuilder::seedCommonData()` offer example `User`, `Post`, and
+`Category` definitions, but are sample conveniences rather than an automatic
+schema or a universal seed plan.
+
+## Grammars
+
+The grammar classes compile parts of schema SQL and expose the following
+operations:
+
+- `Grammar`: `setTablePrefix()`, `wrapTable()`, `wrapColumn()`,
+  `compileCreateTable()`, `compileAlterTable()`, `compileDropTable()`,
+  `compileTruncateTable()`, `compileAutoIncrement()`, and
+  `compileColumnType()`.
+- `MySqlGrammar`: MySQL integer/string/numeric type mapping and MySQL
+  `AUTO_INCREMENT`.
+- `PostgresGrammar`: PostgreSQL type mapping and sequence-style auto increment.
+- `SQLiteGrammar`: SQLite type mapping and SQLite autoincrement behavior.
+
+`DatabaseConnection::getGrammar()` selects `PostgresGrammar` for `pgsql`, and
+`MySqlGrammar` for every other driver. Consequently SQLite schema operations
+that instantiate a builder through the static connection API currently
+receive the MySQL grammar; treat SQLite DDL generation as limited and verify
+generated SQL before use. `QueryBuilder::getGrammar()` returns the grammar
+already attached to that builder.
+
+Grammars are SQL compilation helpers, not an identifier-sanitization layer or
+a full cross-database compatibility system. Generated SQL and constraints
+must be tested against the actual database server.
