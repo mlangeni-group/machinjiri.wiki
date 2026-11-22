@@ -1,5 +1,3 @@
-# Machinjiri Database Component
-
 The Machinjiri database component provides a shared PDO connection layer for
 MySQL, PostgreSQL, SQLite, custom PDO DSNs, and MongoDB. It supports prepared
 queries, read replicas, deterministic sharding, connection pooling, and
